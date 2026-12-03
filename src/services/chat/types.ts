@@ -415,6 +415,11 @@ export type ChatV1Api = {
     idempotencyKey: string
   ) => Promise<MessageComment>
   deleteMessageComment: (conversationId: string, messageId: string, commentId: string) => Promise<void>
+  /** Soft-delete (hide) a message; OWNER only. */
+  deleteMessage: (
+    conversationId: string,
+    messageId: string
+  ) => Promise<{ id: string; deleted: true }>
   getSession: () => Promise<ChatSession>
   renewSession: () => Promise<ChatSessionRenewResult>
   listLoginHistory: (limit?: number, cursor?: string) => Promise<{ items: LoginHistoryItem[]; pageInfo: { hasMore: boolean; nextCursor?: string } }>
@@ -439,6 +444,8 @@ export type ChatSocketHandlers = {
   /** Raw sync-shaped payload from WS; enrich in the hook. */
   onSyncItem?: (item: MessageSyncItem, memberParticipantId: string | null) => void
   onTimelineUpdated?: (conversationId: string, upToSeq: string) => void
+  /** Soft-deleted message; remove from local timeline by id. */
+  onMessageDeleted?: (conversationId: string, messageId: string, eventId?: string) => void
   onConnectionChange?: (connected: boolean) => void
   memberParticipantId?: (conversationId: string, participantId: string) => void
 }

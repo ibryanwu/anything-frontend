@@ -198,9 +198,34 @@ export default function ConversationImportDialog({
   }
 
   return (
-    <Dialog open={open} onClose={handleClose} fullWidth maxWidth='sm'>
+    <Dialog
+      open={open}
+      onClose={handleClose}
+      fullWidth
+      maxWidth='sm'
+      slotProps={{
+        paper: {
+          sx: {
+            height: 'min(92dvh, 920px)',
+            maxHeight: '92dvh',
+            display: 'flex',
+            flexDirection: 'column'
+          }
+        }
+      }}
+    >
       <DialogTitle>{labels.title}</DialogTitle>
-      <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
+      <DialogContent
+        sx={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 2,
+          pt: 1,
+          flex: 1,
+          minHeight: 0,
+          overflow: 'hidden'
+        }}
+      >
         <TextField
           label={labels.textLabel}
           placeholder={labels.textPlaceholder}
@@ -209,8 +234,21 @@ export default function ConversationImportDialog({
           disabled={phase === 'running'}
           fullWidth
           multiline
-          minRows={8}
-          maxRows={16}
+          sx={{
+            flex: 1,
+            minHeight: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            '& .MuiInputBase-root': {
+              flex: 1,
+              alignItems: 'stretch',
+              overflow: 'hidden'
+            },
+            '& .MuiInputBase-input': {
+              height: '100% !important',
+              overflow: 'auto !important'
+            }
+          }}
         />
         <FormControlLabel
           control={

@@ -2,24 +2,13 @@
 
 import { useEffect, type ReactNode } from 'react'
 import Drawer from '@mui/material/Drawer'
-import Popover from '@mui/material/Popover'
 import Paper from '@mui/material/Paper'
-import useMediaQuery from '@mui/material/useMediaQuery'
-import { useTheme } from '@mui/material/styles'
 
 import MessageActionMenuContent, { type ActionMenuLabels } from '@/components/chat/MessageActionMenuContent'
 import type { MessageAction, TimelineMessage } from '@/services/chat'
 import { CHAT_UI, chatBottomDrawerChromeSx } from '@/components/chat/chat-ui-tokens'
 import { CHAT_C, chatPortalDrawerPaperSx } from '@/components/chat/chat-color-vars'
-
-const menuPaperSx = {
-  borderRadius: 3,
-  overflow: 'hidden',
-  bgcolor: CHAT_C.actionMenuBg,
-  border: `1px solid ${CHAT_C.actionMenuBorder}`,
-  boxShadow: CHAT_C.actionMenuShadow,
-  color: CHAT_C.actionMenuFg
-}
+import { useTheme } from '@mui/material/styles'
 
 export type ActionSheetMode = 'menu' | 'comments' | null
 
@@ -33,6 +22,8 @@ type Props = {
   onToggleAction: (action: MessageAction, active: boolean) => void
   onToggleStatus: (code: string, active: boolean) => void
   onClearStatuses: () => void
+  onHide?: () => void
+  canHide?: boolean
   statusOptions: Array<{ code: string; label: string; tone?: string }>
   labels: ActionMenuLabels
   children?: ReactNode
@@ -42,12 +33,13 @@ export default function MessageActionSheet({
   open,
   message,
   mode,
-  anchorEl,
   onClose,
   onOpenComments,
   onToggleAction,
   onToggleStatus,
   onClearStatuses,
+  onHide,
+  canHide = false,
   statusOptions,
   labels,
   children
@@ -55,7 +47,6 @@ export default function MessageActionSheet({
   const theme = useTheme()
   const chatMode = theme.palette.mode === 'dark' ? 'dark' : 'light'
   const portalSheetSx = chatPortalDrawerPaperSx(chatMode)
-  const preferPopover = useMediaQuery(theme.breakpoints.up('sm'))
 
   useEffect(() => {
     if (!open || mode !== 'menu') return
@@ -72,10 +63,12 @@ export default function MessageActionSheet({
       message={message}
       statusOptions={statusOptions}
       labels={labels}
+      canHide={canHide}
       onToggleAction={onToggleAction}
       onToggleStatus={onToggleStatus}
       onClearStatuses={onClearStatuses}
       onOpenComments={onOpenComments}
+      onHide={onHide}
       onCopy={() => {
         void navigator.clipboard?.writeText(message.bodyRaw)
         onClose()
@@ -108,30 +101,6 @@ export default function MessageActionSheet({
     )
   }
 
-  if (preferPopover && anchorEl && open && menu) {
-    return (
-      <Popover
-        open={open}
-        anchorEl={anchorEl}
-        onClose={onClose}
-        anchorOrigin={{ vertical: 'center', horizontal: 'center' }}
-        transformOrigin={{ vertical: 'center', horizontal: 'center' }}
-        slotProps={{
-          transition: { timeout: duration },
-          paper: {
-            elevation: 0,
-            sx: {
-              ...menuPaperSx,
-              maxWidth: 'calc(100vw - 24px)'
-            }
-          }
-        }}
-      >
-        {menu}
-      </Popover>
-    )
-  }
-
   return (
     <Drawer
       anchor='bottom'
@@ -149,7 +118,7 @@ export default function MessageActionSheet({
         }
       }}
     >
-      <Paper elevation={0} sx={{ bgcolor: CHAT_C.actionMenuBg, color: CHAT_C.actionMenuFg }}>
+      <Paper elevation={0} sx={{ width: '100%', bgcolor: CHAT_C.actionMenuBg, color: CHAT_C.actionMenuFg }}>
         {menu}
       </Paper>
     </Drawer>

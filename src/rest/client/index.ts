@@ -1,4 +1,4 @@
-import type { BackendVersion } from '@/types'
+import type { BackendVersion, ChangePasswordUserInput } from '@/types'
 
 import { API_ENDPOINTS } from './api-endpoints'
 import { HttpClient } from './http-client'
@@ -41,8 +41,8 @@ class Client {
       HttpClient.post({ url: API_ENDPOINTS.FORGOT_PASSWORD, data: params }),
     resetPassword: (params: Record<string, unknown>) =>
       HttpClient.post({ url: API_ENDPOINTS.RESET_PASSWORD, data: params }),
-    changePassword: (params: Record<string, unknown>) =>
-      HttpClient.post({ url: API_ENDPOINTS.CHANGE_PASSWORD, data: params })
+    changePassword: (params: ChangePasswordUserInput) =>
+      HttpClient.post<{ message: string }>({ url: API_ENDPOINTS.CHANGE_PASSWORD, data: params })
   }
 }
 

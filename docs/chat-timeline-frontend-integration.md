@@ -361,6 +361,18 @@ Idempotency-Key: 8f3c2b1a-....
 
 `GET /api/v1/import-batches/:id`
 
+前端变更说明（**2026-12-02**）：见 [chat-import-frontend-changelog-2026-12-02.md](./chat-import-frontend-changelog-2026-12-02.md)。
+
+创建响应字段：始终使用 `data.id`（同字段 `data.batchId`）。若粘贴正文 SHA 与同会话已 `COMMITTED` 批次相同且未传 `forceReimport`，创建返回 **`202` 异步跳过**：
+
+- `reusedExistingBatch: true`，`status: "COMMITTING"`，`pollUrl`
+- 后台任务 `REUSE_SKIP` 完成后变为 `COMMITTED`，并写入 `chat_import_logs`
+- 轮询详情取 `result.successCount` / `result.failureCount` / `result.skippedDuplicateCount`
+- `result.skippedDuplicates[]`：`candidateId`、`sourceSeq`、`senderNameRaw`、`bodyRaw`、`existingMessageId`、`matchType`
+- `result.logStatus`：`PENDING` → `SUCCEEDED` / `FAILED`
+
+精确指纹重复在正式 confirm 时自动 link（计入 `skippedDuplicate*`，不新建消息），同样落库导入日志。
+
 关键状态：
 
 | status | 前端动作 |
@@ -691,6 +703,8 @@ WS 收到消息后：用会话详情里的 `participants` 解析 `displayName` /
 
 ### 12.1 发送 LIVE 消息
 
+**发送框左侧微信方括号表情选择器**（数据拉取、插入 `body`、与 `segments` 对齐）：见 [chat-composer-emoji-picker-frontend.md](./chat-composer-emoji-picker-frontend.md)。
+
 ```http
 POST /api/v1/conversations/{id}/messages
 Authorization: Bearer <CHAT_ACCESS_TOKEN>
@@ -707,6 +721,25 @@ Content-Type: application/json
 | `clientMessageId` | 可选；同用户同会话重复 → `409`（与幂等表独立） |
 | 成功 | `201`，`data` 为 §6.2 完整消息（含 `sender.isSelf`、空 `annotations`） |
 | 自身发送 | HTTP `201` 已含完整 DTO；若 WS 也收到同 `message.id`，按去重规则保留一份即可 |
+
+### 12.1.1 隐藏消息（软删除）
+
+仅会话 **OWNER** 可隐藏单条消息（含 IMPORT 与 LIVE）。隐藏后**全员**时间线、搜索、置顶、`message-sync` 均不再返回该条；关联评论一并软删，PIN/LIKE/FAVORITE 与状态标签清除。`timeline_seq` 不回收（序号仍单调）。
+
+```http
+DELETE /api/v1/conversations/{id}/messages/{messageId}
+Authorization: Bearer <CHAT_ACCESS_TOKEN>
+```
+
+| 项 | 说明 |
+|---|---|
+| 权限 | `OWNER`；`MEMBER` → `403 FORBIDDEN` |
+| 成功 | `200`，`{ "id": "…", "deleted": true }` |
+| 重复删除 | 仍为 `200`（幂等） |
+| 不存在 / 已隐藏 | 对外视为 `404 NOT_FOUND`（读路径）；再次 DELETE 已隐藏消息仍 `200` |
+| 会话计数 | `messageCount` 减 1；全部隐藏后会话 `message_count=0`，可再 `DELETE /conversations/:id` |
+
+前端收到 `chat.event` 类型 `message.deleted` 时，应从本地时间线移除 `deletedMessage.id`（或拉取刷新），勿再依赖该 `timelineSeq` 展示正文。
 
 ### 12.2 补洞：`message-sync`
 
@@ -803,6 +836,22 @@ const socket = io(`${apiOrigin}/chat`, {
   }
 }
 ```
+
+`message.deleted`（OWNER 隐藏单条消息后）：
+
+```json
+{
+  "eventId": "…",
+  "type": "message.deleted",
+  "conversationId": "…",
+  "deletedMessage": {
+    "id": "…",
+    "timelineSeq": "43"
+  }
+}
+```
+
+`message-sync` 不会返回已隐藏消息；客户端应以 `message.deleted` 或 Timeline 刷新剔除本地缓存。
 
 `timeline.updated`（IMPORT 批次 `COMMITTED` 后一次，不逐条推送 IMPORT）：
 
@@ -916,4 +965,7 @@ GET  /api/v1/conversations/{id}/message-sync?afterSeq=0&limit=100
 
 POST /api/v1/conversations/{id}/messages            # Idempotency-Key
   { "body": "你好", "clientMessageId": "<optional>" }
+
+# —— OWNER ——
+DELETE /api/v1/conversations/{id}/messages/{mid}    # 隐藏消息（软删）
 ```

@@ -183,8 +183,9 @@ export default function WechatBracketEmojiPicker({ open, anchorEl, items, onClos
     (token: string, emojiKey: string) => {
       pushRecentEmojiKey(emojiKey, new Set(withImages.map(i => i.emojiKey)))
       onPick(token, emojiKey)
+      onClose()
     },
-    [onPick, withImages]
+    [onClose, onPick, withImages]
   )
 
   useEffect(() => {

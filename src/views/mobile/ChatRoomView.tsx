@@ -37,6 +37,7 @@ import {
   useChatSession,
   useConversation,
   useConversationMembers,
+  useDeleteMessage,
   useEmojiDictionaries,
   useMessageAction,
   useMessageStatusDefinitions,
@@ -75,6 +76,8 @@ type Dict = {
       unfavorite: string
       comments: string
       copy: string
+      hide?: string
+      hideConfirm?: string
       status: string
       messageTags: string
       clearTags: string
@@ -106,7 +109,7 @@ const DEFAULT_IMPORT_LABELS: ConversationImportLabels = {
   success: '导入完成',
   successSummary: '成功 {success} 条，跳过重复 {skipped} 条',
   processing: '处理中…',
-  forceReimport: '强制重新导入（相同正文将重新解析）',
+  forceReimport: '强制重新导入',
   failed: '导入失败',
   blockedTitle: '无法确认入库，请先处理以下问题：',
   unmappedHint: '请在用户管理配置 chatImportName，与文中发言人一致',
@@ -141,7 +144,16 @@ export default function ChatRoomView({
   const [importOpen, setImportOpen] = useState(false)
   const [importRunning, setImportRunning] = useState(false)
 
-  useConversationRealtime(conversationId)
+  const removeSupplementalMessage = useCallback((messageId: string) => {
+    setSupplementalMessages(prev => prev.filter(m => m.id !== messageId))
+  }, [])
+
+  useConversationRealtime(conversationId, {
+    onMessageDeleted: messageId => {
+      removeSupplementalMessage(messageId)
+      setActiveMessage(current => (current?.id === messageId ? null : current))
+    }
+  })
 
   const { data: conversation } = useConversation(conversationId)
   const { data: members } = useConversationMembers(conversationId)
@@ -153,6 +165,7 @@ export default function ChatRoomView({
   const { data: statusDefs } = useMessageStatusDefinitions()
   const sendMessage = useSendLiveMessage(conversationId)
   const actions = useMessageAction(conversationId)
+  const deleteMessage = useDeleteMessage(conversationId)
 
   const importLabels = dictionary.chat.import ?? DEFAULT_IMPORT_LABELS
   const isOwner = useMemo(() => {
@@ -278,6 +291,18 @@ export default function ChatRoomView({
       const code = e instanceof ChatV1HttpError ? e.code : 'UNKNOWN'
       toast.error(chatErrorMessage(code, dictionary.chat.errors))
     }
+  }
+
+  const handleHideMessage = () => {
+    if (!activeMessage || !isOwner) return
+    const messageId = activeMessage.id
+    const confirmText =
+      dictionary.chat.actionSheet.hideConfirm ??
+      '隐藏后所有人都不可见且无法恢复，确定隐藏这条消息？'
+    if (typeof window !== 'undefined' && !window.confirm(confirmText)) return
+    closeSheet()
+    removeSupplementalMessage(messageId)
+    void runAction(() => deleteMessage.mutateAsync(messageId))
   }
 
   return (
@@ -491,6 +516,8 @@ export default function ChatRoomView({
         anchorEl={menuAnchorEl}
         onClose={closeSheet}
         onOpenComments={() => setSheetMode('comments')}
+        canHide={isOwner}
+        onHide={handleHideMessage}
         statusOptions={(statusDefs ?? []).map(d => ({ code: d.code, label: d.label, tone: d.tone }))}
         labels={dictionary.chat.actionSheet}
         onClearStatuses={() => {

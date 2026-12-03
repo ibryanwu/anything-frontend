@@ -1,15 +1,11 @@
 'use client'
 
-import { useCallback, useRef, useState } from 'react'
-import useMediaQuery from '@mui/material/useMediaQuery'
-import { useTheme } from '@mui/material/styles'
+import { useCallback, useRef } from 'react'
 import Box from '@mui/material/Box'
 import ChatSenderAvatar from '@/components/chat/ChatSenderAvatar'
 import CircularProgress from '@mui/material/CircularProgress'
 import Typography from '@mui/material/Typography'
-import IconButton from '@mui/material/IconButton'
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline'
-import MoreVertIcon from '@mui/icons-material/MoreVert'
 import FavoriteIcon from '@mui/icons-material/Favorite'
 
 import MessageContent from './MessageContent'
@@ -21,7 +17,6 @@ import { formatMessageMetaTime } from '@/lib/chat/format-message-time'
 import type { MessageGroupMeta } from '@/lib/chat/message-grouping'
 import { CHAT_UI } from '@/components/chat/chat-ui-tokens'
 import { CHAT_C } from '@/components/chat/chat-color-vars'
-import { chatToolIconButtonSx } from '@/components/chat/chat-button-styles'
 import { likeHeartOnBubbleSx, likedBubbleBorderSx } from '@/components/chat/chat-like-heart-styles'
 import { bubbleHighlightSx } from '@/components/chat/chat-bubble-highlight'
 
@@ -85,9 +80,6 @@ export default function MessageBubble({
   const mine = message.sender.isSelf
   const rowRef = useRef<HTMLDivElement>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [hovered, setHovered] = useState(false)
-  const theme = useTheme()
-  const showMoreDesktop = useMediaQuery(theme.breakpoints.up('sm'))
   const showAvatar = groupMeta.isLastInGroup
   const showFooter = groupMeta.isLastInGroup
   const showAnnotationIcons =
@@ -100,6 +92,12 @@ export default function MessageBubble({
     if (!onLongPress || !rowRef.current) return
     onLongPress(message, rowRef.current)
   }, [message, onLongPress])
+
+  const openMenuFromClick = useCallback(() => {
+    const sel = typeof window !== 'undefined' ? window.getSelection() : null
+    if (sel && !sel.isCollapsed && rowRef.current?.contains(sel.anchorNode)) return
+    openMenu()
+  }, [openMenu])
 
   const startPress = useCallback(() => {
     if (!onLongPress) return
@@ -138,29 +136,6 @@ export default function MessageBubble({
       : CHAT_C.bubblePeerShadow
   const invertedText = !isImportant && mine
 
-  const showMore =
-    showMoreDesktop && (hovered || selected) && Boolean(onLongPress)
-
-  const moreButton = showMore ? (
-    <IconButton
-      aria-label='更多操作'
-      onClick={e => {
-        e.stopPropagation()
-        openMenu()
-      }}
-      sx={{
-        ...chatToolIconButtonSx,
-        flexShrink: 0,
-        mt: 0,
-        bgcolor: CHAT_C.surface,
-        boxShadow: CHAT_C.bubblePeerShadow,
-        border: `1px solid ${CHAT_C.border}`
-      }}
-    >
-      <MoreVertIcon sx={{ fontSize: 20 }} />
-    </IconButton>
-  ) : null
-
   const messageColumn = (
     <Box
       sx={{
@@ -178,60 +153,51 @@ export default function MessageBubble({
           </Box>
         ) : null}
         <Box
+          onClick={onLongPress ? openMenuFromClick : undefined}
+          onTouchStart={startPress}
+          onTouchEnd={cancelPress}
+          onTouchMove={cancelPress}
+          onContextMenu={e => {
+            e.preventDefault()
+            openMenu()
+          }}
           sx={{
-            display: 'flex',
-            flexDirection: mine ? 'row' : 'row-reverse',
-            alignItems: 'flex-start',
-            gap: 0.75,
-            maxWidth: '100%'
+            position: 'relative',
+            px: `${CHAT_UI.bubblePadX}px`,
+            py: `${CHAT_UI.bubblePadY}px`,
+            borderRadius: bubbleRadius,
+            bgcolor: bubbleBg,
+            color: bubbleFg,
+            boxShadow: bubbleShadow,
+            border: mine && message._clientPending && !isImportant
+              ? '1px dashed rgba(255, 255, 255, 0.5)'
+              : 'none',
+            fontSize: CHAT_UI.bubbleFontSize,
+            lineHeight: CHAT_UI.bubbleLineHeight,
+            width: 'max-content',
+            maxWidth: '100%',
+            minWidth: 0,
+            overflowWrap: 'break-word',
+            wordBreak: 'break-word',
+            cursor: onLongPress ? 'pointer' : 'default',
+            '& .MuiTypography-root': { color: bubbleFg },
+            ...bubbleHighlightSx(selected, flashing),
+            ...(message.annotations.liked && !flashing ? likedBubbleBorderSx(mine) : {})
           }}
         >
-          {moreButton}
-          <Box
-            onTouchStart={startPress}
-            onTouchEnd={cancelPress}
-            onTouchMove={cancelPress}
-            onContextMenu={e => {
-              e.preventDefault()
-              openMenu()
-            }}
-            sx={{
-              position: 'relative',
-              px: `${CHAT_UI.bubblePadX}px`,
-              py: `${CHAT_UI.bubblePadY}px`,
-              borderRadius: bubbleRadius,
-              bgcolor: bubbleBg,
-              color: bubbleFg,
-              boxShadow: bubbleShadow,
-              border: mine && message._clientPending && !isImportant
-                ? '1px dashed rgba(255, 255, 255, 0.5)'
-                : 'none',
-              fontSize: CHAT_UI.bubbleFontSize,
-              lineHeight: CHAT_UI.bubbleLineHeight,
-              width: 'max-content',
-              maxWidth: '100%',
-              minWidth: 0,
-              overflowWrap: 'break-word',
-              wordBreak: 'break-word',
-              '& .MuiTypography-root': { color: bubbleFg },
-              ...bubbleHighlightSx(selected, flashing),
-              ...(message.annotations.liked && !flashing ? likedBubbleBorderSx(mine) : {})
-            }}
-          >
-            {message.annotations.liked ? (
-              <Box component='span' aria-label='已赞' sx={likeHeartOnBubbleSx(mine)}>
-                <FavoriteIcon aria-hidden />
-              </Box>
-            ) : null}
-            <MessageContent
-              mode='segments'
-              segments={message.segments}
-              inverted={invertedText}
-              emojiLookup={emojiLookup}
-              emojiDictionaryVersion={message.emojiDictionaryVersion}
-              onEmojiDictionaryStale={onEmojiDictionaryStale}
-            />
-          </Box>
+          {message.annotations.liked ? (
+            <Box component='span' aria-label='已赞' sx={likeHeartOnBubbleSx(mine)}>
+              <FavoriteIcon aria-hidden />
+            </Box>
+          ) : null}
+          <MessageContent
+            mode='segments'
+            segments={message.segments}
+            inverted={invertedText}
+            emojiLookup={emojiLookup}
+            emojiDictionaryVersion={message.emojiDictionaryVersion}
+            onEmojiDictionaryStale={onEmojiDictionaryStale}
+          />
         </Box>
         {message.comments?.length ? (
           <MessageCommentsPreview
@@ -289,8 +255,6 @@ export default function MessageBubble({
       id={`msg-${message.id}`}
       ref={rowRef}
       className='group flex'
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
       sx={{
         px: `${CHAT_UI.rowPx}px`,
         mt: `${marginTop}px`,

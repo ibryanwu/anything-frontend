@@ -122,3 +122,10 @@ export const useRegister = () => {
     mutationFn: (params: Record<string, unknown>) => client.users.register(params)
   })
 }
+
+export const useChangePassword = () => {
+  return useMutation({
+    mutationFn: (params: { oldPassword: string; newPassword: string }) =>
+      client.auth.changePassword(params)
+  })
+}

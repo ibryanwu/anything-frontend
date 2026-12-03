@@ -418,6 +418,20 @@ return {
 return comment
   },
 
+  async deleteMessage(conversationId, messageId) {
+    await delay(50)
+    const list = messagesStore[conversationId]
+    if (!list) return { id: messageId, deleted: true as const }
+    const idx = list.findIndex(m => m.id === messageId)
+    if (idx >= 0) list.splice(idx, 1)
+    const conv = conversationsStore.find(c => c.id === conversationId)
+    if (conv && typeof conv.messageCount === 'number' && conv.messageCount > 0) {
+      conv.messageCount -= 1
+    }
+
+    return { id: messageId, deleted: true as const }
+  },
+
   async deleteMessageComment(_conversationId, messageId, commentId) {
     await delay()
     const list = commentsStore[messageId] ?? []

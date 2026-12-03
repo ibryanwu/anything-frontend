@@ -226,6 +226,12 @@ return Array.isArray(data) ? data : data.items
     await chatV1Delete(`/conversations/${conversationId}/messages/${messageId}/comments/${commentId}`)
   },
 
+  async deleteMessage(conversationId, messageId) {
+    return chatV1Delete<{ id: string; deleted: true }>(
+      `/conversations/${conversationId}/messages/${messageId}`
+    )
+  },
+
   async getSession() {
     return chatV1Get<ChatSession>('/auth/session')
   },

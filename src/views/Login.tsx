@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import Typography from '@mui/material/Typography'
 import TextField from '@mui/material/TextField'
@@ -27,14 +26,11 @@ const schema = object({
 })
 
 type Dict = {
-  app: { name: string; tagline: string }
   auth: {
     login: string
-    register: string
     email: string
     password: string
     loggingIn: string
-    noAccount: string
   }
 }
 
@@ -73,15 +69,15 @@ export default function Login({ dictionary }: { dictionary: Dict }) {
   }
 
   return (
-    <div className='flex min-bs-[100dvh] flex-col px-6 py-10' style={{ paddingTop: 'max(2.5rem, env(safe-area-inset-top))' }}>
-      <Typography variant='h5' className='mb-1 font-semibold'>
-        {dictionary.app.name}
-      </Typography>
-      <Typography variant='body2' color='text.secondary' className='mb-6'>
-        {dictionary.app.tagline}
-      </Typography>
-
-      <form className='flex flex-col gap-4' onSubmit={handleSubmit(onSubmit)} noValidate>
+    <div
+      className='flex min-bs-[100dvh] flex-col items-center bg-[url(/images/bg/tree.jpg)] bg-cover bg-bottom bg-no-repeat px-6 py-10'
+      style={{ paddingTop: 'max(7.5rem, calc(env(safe-area-inset-top) + 5rem))' }}
+    >
+      <form
+        className='flex is-full max-is-[390px] flex-col gap-4'
+        onSubmit={handleSubmit(onSubmit)}
+        noValidate
+      >
         <Controller
           name='email'
           control={control}
@@ -131,13 +127,6 @@ export default function Login({ dictionary }: { dictionary: Dict }) {
           {isPending ? dictionary.auth.loggingIn : dictionary.auth.login}
         </Button>
       </form>
-
-      <Typography variant='body2' className='mt-6 text-center'>
-        {dictionary.auth.noAccount}{' '}
-        <Link href={getLocalizedUrl('/register', lang)} className='text-primary'>
-          {dictionary.auth.register}
-        </Link>
-      </Typography>
     </div>
   )
 }

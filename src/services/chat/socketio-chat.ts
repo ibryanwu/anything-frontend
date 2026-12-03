@@ -14,6 +14,7 @@ let joinedMemberParticipantId: string | null = null
 type BufferedEvent =
   | { type: 'message.created'; conversationId: string; item: MessageSyncItem }
   | { type: 'timeline.updated'; conversationId: string; upToSeq: string }
+  | { type: 'message.deleted'; conversationId: string; messageId: string; eventId?: string }
 
 const preJoinBuffer: BufferedEvent[] = []
 
@@ -31,6 +32,8 @@ function flushBuffer(conversationId: string, memberParticipantId: string | null)
 
     if (ev.type === 'timeline.updated') {
       h.onTimelineUpdated?.(ev.conversationId, ev.upToSeq)
+    } else if (ev.type === 'message.deleted') {
+      h.onMessageDeleted?.(ev.conversationId, ev.messageId, ev.eventId)
     } else {
       h.onSyncItem?.(ev.item, memberParticipantId)
     }
@@ -85,6 +88,24 @@ export const socketIoChat: ChatSocket = {
             type: 'timeline.updated',
             conversationId: convId,
             upToSeq: timeline.upToSeq
+          })
+        }
+      }
+
+      if (type === 'message.deleted' && payload.deletedMessage) {
+        const deleted = payload.deletedMessage as { id?: string }
+        const messageId = String(deleted.id ?? '')
+        const eventId = payload.eventId != null ? String(payload.eventId) : undefined
+        if (!messageId) return
+
+        if (joinedConversationId === convId) {
+          handlersRef?.onMessageDeleted?.(convId, messageId, eventId)
+        } else {
+          preJoinBuffer.push({
+            type: 'message.deleted',
+            conversationId: convId,
+            messageId,
+            eventId
           })
         }
       }

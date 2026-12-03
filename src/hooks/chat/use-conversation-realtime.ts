@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { chatApi, chatSocket } from '@/services/chat'
 import type { ConversationDetail, TimelineMessage } from '@/services/chat'
 import { buildParticipantLookup, syncItemToTimeline } from '@/lib/chat/timeline-from-sync'
-import { chatKeys } from './use-chat-queries'
+import { chatKeys, removeHiddenMessageFromCaches } from './use-chat-queries'
 import { getDisplayTimezone } from '@/lib/chat/display-timezone'
 import { patchChatConnectionStatus, resetChatConnectionStatus, setConversationConnection } from '@/lib/chat/connection-status'
 
@@ -31,10 +31,16 @@ function mergeMessages(existing: TimelineMessage[], incoming: TimelineMessage[])
   })
 }
 
-export function useConversationRealtime(conversationId: string) {
+export function useConversationRealtime(
+  conversationId: string,
+  options?: { onMessageDeleted?: (messageId: string) => void }
+) {
   const queryClient = useQueryClient()
   const memberParticipantIdRef = useRef<string | null>(null)
   const syncedRef = useRef(false)
+  const seenDeletedEventIdsRef = useRef(new Set<string>())
+  const onMessageDeletedRef = useRef(options?.onMessageDeleted)
+  onMessageDeletedRef.current = options?.onMessageDeleted
   const [synced, setSynced] = useState(false)
   const displayTimezone = getDisplayTimezone()
   const filterKey = `${displayTimezone}::`
@@ -44,6 +50,7 @@ export function useConversationRealtime(conversationId: string) {
 
     let cancelled = false
     const pendingBeforeSync: TimelineMessage[] = []
+    seenDeletedEventIdsRef.current = new Set()
 
     setConversationConnection(conversationId, {
       socketConnected: false,
@@ -121,6 +128,15 @@ export function useConversationRealtime(conversationId: string) {
         if (!cancelled) {
           patchChatConnectionStatus({ phase: syncedRef.current ? 'synced' : 'connected' })
         }
+      },
+      onMessageDeleted: (cid, messageId, eventId) => {
+        if (cancelled || cid !== conversationId) return
+        if (eventId) {
+          if (seenDeletedEventIdsRef.current.has(eventId)) return
+          seenDeletedEventIdsRef.current.add(eventId)
+        }
+        removeHiddenMessageFromCaches(queryClient, conversationId, messageId)
+        onMessageDeletedRef.current?.(messageId)
       }
     })
 

@@ -13,7 +13,7 @@ import StarIcon from '@mui/icons-material/Star'
 import StarBorderOutlinedIcon from '@mui/icons-material/StarBorderOutlined'
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
-import ChevronRightIcon from '@mui/icons-material/ChevronRight'
+import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined'
 
 import type { MessageAction, TimelineMessage } from '@/services/chat'
 import { CHAT_UI } from '@/components/chat/chat-ui-tokens'
@@ -29,6 +29,8 @@ export type ActionMenuLabels = {
   unfavorite: string
   comments: string
   copy: string
+  hide?: string
+  hideConfirm?: string
   status: string
   messageTags: string
   clearTags: string
@@ -38,11 +40,13 @@ type Props = {
   message: TimelineMessage
   statusOptions: Array<{ code: string; label: string; tone?: string }>
   labels: ActionMenuLabels
+  canHide?: boolean
   onToggleAction: (action: MessageAction, active: boolean) => void
   onToggleStatus: (code: string, active: boolean) => void
   onClearStatuses: () => void
   onOpenComments: () => void
   onCopy: () => void
+  onHide?: () => void
 }
 
 function QuickAction({
@@ -51,37 +55,54 @@ function QuickAction({
   activeIcon,
   label,
   activeLabel,
-  onClick
+  onClick,
+  danger
 }: {
-  active: boolean
+  active?: boolean
   icon: ReactNode
-  activeIcon: ReactNode
+  activeIcon?: ReactNode
   label: string
-  activeLabel: string
+  activeLabel?: string
   onClick: () => void
+  danger?: boolean
 }) {
+  const isActive = Boolean(active)
+
   return (
     <Button
       variant='text'
       color='inherit'
       onClick={onClick}
-      aria-pressed={active}
+      aria-pressed={activeIcon ? isActive : undefined}
       sx={{
-        flex: 1,
+        flex: '1 1 0',
+        minWidth: 0,
         flexDirection: 'column',
         gap: 0.5,
         py: 1,
+        px: 0.5,
         minHeight: CHAT_UI.touchMin,
         borderRadius: 2,
-        color: CHAT_C.actionMenuFg,
-        bgcolor: active ? CHAT_C.actionMenuActiveBg : 'transparent',
+        color: danger ? '#FF8A80' : CHAT_C.actionMenuFg,
+        bgcolor: isActive ? CHAT_C.actionMenuActiveBg : 'transparent',
         '& .MuiSvgIcon-root': { color: 'inherit' },
-        ...(!active && { '&:hover': { bgcolor: CHAT_C.actionMenuHover } })
+        ...(!isActive && { '&:hover': { bgcolor: CHAT_C.actionMenuHover } })
       }}
     >
-      {active ? activeIcon : icon}
-      <Typography variant='caption' sx={{ fontSize: 11, lineHeight: 1.2, color: 'inherit' }}>
-        {active ? activeLabel : label}
+      {isActive && activeIcon ? activeIcon : icon}
+      <Typography
+        variant='caption'
+        sx={{
+          fontSize: 11,
+          lineHeight: 1.2,
+          color: 'inherit',
+          maxWidth: '100%',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap'
+        }}
+      >
+        {isActive && activeLabel ? activeLabel : label}
       </Typography>
     </Button>
   )
@@ -91,11 +112,13 @@ export default function MessageActionMenuContent({
   message,
   statusOptions,
   labels,
+  canHide = false,
   onToggleAction,
   onToggleStatus,
   onClearStatuses,
   onOpenComments,
-  onCopy
+  onCopy,
+  onHide
 }: Props) {
   const ann = message.annotations
   const hasStatuses = ann.statuses.length > 0
@@ -103,14 +126,14 @@ export default function MessageActionMenuContent({
   return (
     <Box
       sx={{
-        width: CHAT_UI.actionMenuWidth,
-        maxWidth: '100vw',
+        width: '100%',
+        maxWidth: '100%',
         p: 1.5,
         bgcolor: CHAT_C.actionMenuBg,
         color: CHAT_C.actionMenuFg
       }}
     >
-      <Box className='flex gap-0.5'>
+      <Box sx={{ display: 'flex', width: '100%', gap: 0.5 }}>
         <QuickAction
           active={ann.liked}
           icon={<FavoriteBorderIcon fontSize='small' />}
@@ -135,6 +158,26 @@ export default function MessageActionMenuContent({
           activeLabel={labels.unfavorite}
           onClick={() => onToggleAction('FAVORITE', ann.favorited)}
         />
+        <QuickAction
+          icon={<ChatBubbleOutlineIcon fontSize='small' />}
+          label={
+            ann.commentCount > 0 ? `${labels.comments} ${ann.commentCount}` : labels.comments
+          }
+          onClick={onOpenComments}
+        />
+        <QuickAction
+          icon={<ContentCopyIcon fontSize='small' />}
+          label={labels.copy}
+          onClick={onCopy}
+        />
+        {canHide && onHide ? (
+          <QuickAction
+            danger
+            icon={<VisibilityOffOutlinedIcon fontSize='small' />}
+            label={labels.hide ?? '隐藏'}
+            onClick={onHide}
+          />
+        ) : null}
       </Box>
 
       <Divider sx={{ my: 1.25, borderColor: CHAT_C.actionMenuBorder }} />
@@ -162,7 +205,7 @@ export default function MessageActionMenuContent({
           </Button>
         ) : null}
       </Box>
-      <Box className='flex gap-0.5'>
+      <Box sx={{ display: 'flex', width: '100%', gap: 0.5 }}>
         {statusOptions.map(s => {
           const active = ann.statuses.includes(s.code)
           const { icon, activeIcon } = statusMenuIcons(s.code)
@@ -180,53 +223,6 @@ export default function MessageActionMenuContent({
           )
         })}
       </Box>
-
-      <Divider sx={{ my: 1.25, borderColor: CHAT_C.actionMenuBorder }} />
-
-      <Button
-        fullWidth
-        variant='text'
-        color='inherit'
-        onClick={onOpenComments}
-        startIcon={<ChatBubbleOutlineIcon fontSize='small' />}
-        endIcon={<ChevronRightIcon fontSize='small' />}
-        sx={{
-          justifyContent: 'flex-start',
-          minHeight: CHAT_UI.touchMin,
-          color: CHAT_C.actionMenuFg,
-          textTransform: 'none',
-          '& .MuiSvgIcon-root': { color: 'inherit' },
-          '&:hover': { bgcolor: CHAT_C.actionMenuHover }
-        }}
-      >
-        {labels.comments}
-        {ann.commentCount > 0 ? (
-          <Typography
-            component='span'
-            variant='caption'
-            sx={{ ml: 'auto', mr: 1, color: CHAT_C.actionMenuMuted }}
-          >
-            {ann.commentCount}
-          </Typography>
-        ) : null}
-      </Button>
-      <Button
-        fullWidth
-        variant='text'
-        color='inherit'
-        onClick={onCopy}
-        startIcon={<ContentCopyIcon fontSize='small' />}
-        sx={{
-          justifyContent: 'flex-start',
-          minHeight: CHAT_UI.touchMin,
-          color: CHAT_C.actionMenuFg,
-          textTransform: 'none',
-          '& .MuiSvgIcon-root': { color: 'inherit' },
-          '&:hover': { bgcolor: CHAT_C.actionMenuHover }
-        }}
-      >
-        {labels.copy}
-      </Button>
     </Box>
   )
 }

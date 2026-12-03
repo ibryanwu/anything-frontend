@@ -14,6 +14,7 @@ const FALLBACK: Record<string, string> = {
   SENDER_USER_AMBIGUOUS: '多名成员配置了相同导入名',
   PARTICIPANT_USER_NOT_BOUND: '成员尚未绑定参与者',
   FORBIDDEN: '无权限执行此操作',
+  NOT_FOUND: '消息不存在',
   EMPTY_BODY: '消息内容不能为空',
   UNKNOWN: '操作失败，请稍后重试'
 }

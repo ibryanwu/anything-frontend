@@ -1,21 +1,21 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Chip from '@mui/material/Chip'
-import Dialog from '@mui/material/Dialog'
-import DialogActions from '@mui/material/DialogActions'
-import DialogContent from '@mui/material/DialogContent'
-import Button from '@mui/material/Button'
-import TextField from '@mui/material/TextField'
 import IconButton from '@mui/material/IconButton'
+import Popover from '@mui/material/Popover'
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth'
-import dayjs from 'dayjs'
+import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs'
+import { DateCalendar } from '@mui/x-date-pickers/DateCalendar'
+import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
+import dayjs, { type Dayjs } from 'dayjs'
+import 'dayjs/locale/zh-cn'
 
 import type { TimelineDay } from '@/services/chat'
 import { CHAT_C } from '@/components/chat/chat-color-vars'
 import { chatToolIconButtonSx } from '@/components/chat/chat-button-styles'
-import { CHAT_UI } from '@/components/chat/chat-ui-tokens'
+import { CHAT_SHELL_MAX_WIDTH, CHAT_UI } from '@/components/chat/chat-ui-tokens'
 
 type Props = {
   days?: TimelineDay[]
@@ -33,16 +33,23 @@ export default function ChatDayCalendar({
   selectedDateKey,
   onSelectDate,
   pickDateLabel,
-  confirmLabel,
   compact
 }: Props) {
   const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState(selectedDateKey ?? '')
+  const buttonRef = useRef<HTMLButtonElement>(null)
   const recent = useMemo(() => {
     const keys = (days ?? []).map(d => d.dateKey).sort()
 
     return keys.slice(compact ? -5 : -14)
   }, [days, compact])
+  const availableDays = useMemo(() => new Set((days ?? []).map(d => d.dateKey)), [days])
+
+  const handlePick = (value: Dayjs | null) => {
+    if (!value) return
+    const dateKey = value.format('YYYY-MM-DD')
+    onSelectDate(selectedDateKey === dateKey ? null : dateKey)
+    setOpen(false)
+  }
 
   return (
     <Box
@@ -67,11 +74,9 @@ export default function ChatDayCalendar({
         />
       ))}
       <IconButton
+        ref={buttonRef}
         size='small'
-        onClick={() => {
-          setDraft(selectedDateKey ?? '')
-          setOpen(true)
-        }}
+        onClick={() => setOpen(true)}
         aria-label={pickDateLabel}
         sx={{
           ...chatToolIconButtonSx,
@@ -81,35 +86,53 @@ export default function ChatDayCalendar({
       >
         <CalendarMonthIcon />
       </IconButton>
-      <Dialog open={open} onClose={() => setOpen(false)}>
-        <DialogContent>
-          <TextField
-            type='date'
-            fullWidth
-            label={pickDateLabel}
-            value={draft}
-            onChange={e => setDraft(e.target.value)}
-            slotProps={{ inputLabel: { shrink: true } }}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpen(false)}>取消</Button>
-          <Button
-            variant='contained'
-            onClick={() => {
-              if (!draft) {
-                setOpen(false)
-
-                return
+      <Popover
+        open={open}
+        anchorEl={buttonRef.current}
+        onClose={() => setOpen(false)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'center' }}
+        marginThreshold={12}
+        slotProps={{
+          paper: {
+            elevation: 0,
+            sx: {
+              mt: 0.75,
+              width: `min(calc(100vw - 24px), ${CHAT_SHELL_MAX_WIDTH}px)`,
+              maxWidth: 'calc(100vw - 24px)',
+              borderRadius: 2,
+              border: `1px solid ${CHAT_C.border}`,
+              boxShadow: '0 12px 40px rgba(0, 0, 0, 0.18), 0 4px 12px rgba(0, 0, 0, 0.08)',
+              overflow: 'hidden'
+            }
+          }
+        }}
+      >
+        <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale='zh-cn'>
+          <DateCalendar
+            value={selectedDateKey ? dayjs(selectedDateKey) : null}
+            onChange={handlePick}
+            shouldDisableDate={d => availableDays.size > 0 && !availableDays.has(d.format('YYYY-MM-DD'))}
+            sx={{
+              width: '100%',
+              maxWidth: '100%',
+              bgcolor: CHAT_C.surface,
+              color: CHAT_C.text,
+              '& .MuiDayCalendar-header, & .MuiDayCalendar-weekContainer': {
+                justifyContent: 'space-around'
+              },
+              '& .MuiPickersSlideTransition-root': {
+                minHeight: 240
+              },
+              '& .MuiPickersDay-root.Mui-selected': {
+                bgcolor: CHAT_C.primary,
+                color: CHAT_C.onPrimary,
+                '&:hover': { bgcolor: CHAT_C.primary }
               }
-              onSelectDate(selectedDateKey === draft ? null : draft)
-              setOpen(false)
             }}
-          >
-            {confirmLabel}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          />
+        </LocalizationProvider>
+      </Popover>
     </Box>
   )
 }

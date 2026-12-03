@@ -13,7 +13,7 @@ import {
 import { resolveAssetUrl } from '@/lib/assets/resolve-asset-url'
 import { combineEmojiLookup } from '@/lib/emoji/combined-emoji-lookup'
 
-import { chatApi, chatSocket, createIdempotencyKey } from '@/services/chat'
+import { chatApi, ChatV1HttpError, chatSocket, createIdempotencyKey } from '@/services/chat'
 import { USE_MOCK_CHAT } from '@/services/chat/config'
 import { getChatBearer, resetChatAuthExpiredFlag } from '@/services/chat/v1-client'
 import { useChatToken } from '@/lib/hooks/use-chat-token'
@@ -360,6 +360,68 @@ export function useMessageAction(conversationId: string) {
   })
 
   return { setAction, removeAction, setStatus, removeStatus }
+}
+
+/** Remove a soft-deleted message from timeline / pinned caches and refresh counts. */
+export function removeHiddenMessageFromCaches(
+  queryClient: ReturnType<typeof useQueryClient>,
+  conversationId: string,
+  messageId: string
+) {
+  const displayTimezone = getDisplayTimezone()
+  const filterKey = `${displayTimezone}::`
+
+  queryClient.setQueryData(chatKeys.timeline(conversationId, filterKey), (old: unknown) => {
+    if (!old || typeof old !== 'object') return old
+    const data = old as { pages: Array<{ items: import('@/services/chat').TimelineMessage[] }> }
+    if (!data.pages?.length) return old
+
+    return {
+      ...data,
+      pages: data.pages.map(page => ({
+        ...page,
+        items: page.items.filter(m => m.id !== messageId)
+      }))
+    }
+  })
+
+  queryClient.setQueryData(
+    chatKeys.pinned(conversationId, displayTimezone),
+    (old: unknown) => {
+      if (!Array.isArray(old)) return old
+
+      return (old as import('@/services/chat').TimelineMessage[]).filter(m => m.id !== messageId)
+    }
+  )
+
+  queryClient.setQueryData(chatKeys.conversation(conversationId), (old: unknown) => {
+    if (!old || typeof old !== 'object') return old
+    const detail = old as { messageCount?: number }
+    if (typeof detail.messageCount !== 'number' || detail.messageCount <= 0) return old
+
+    return { ...detail, messageCount: detail.messageCount - 1 }
+  })
+
+  void queryClient.invalidateQueries({ queryKey: chatKeys.timelineDays(conversationId, displayTimezone) })
+  void queryClient.invalidateQueries({ queryKey: chatKeys.conversations })
+  void queryClient.removeQueries({ queryKey: chatKeys.comments(conversationId, messageId) })
+}
+
+export function useDeleteMessage(conversationId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (messageId: string) => chatApi.deleteMessage(conversationId, messageId),
+    onSuccess: (_data, messageId) => {
+      removeHiddenMessageFromCaches(queryClient, conversationId, messageId)
+    },
+    onError: (err, messageId) => {
+      const code = err instanceof ChatV1HttpError ? err.code : ''
+      if (code === 'NOT_FOUND') {
+        removeHiddenMessageFromCaches(queryClient, conversationId, messageId)
+      }
+    }
+  })
 }
 
 export type UseChatSessionOptions = {
