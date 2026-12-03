@@ -70,7 +70,7 @@ export default function Login({ dictionary }: { dictionary: Dict }) {
 
   return (
     <div
-      className='flex min-bs-[100dvh] flex-col items-center bg-[url(/images/bg/tree.jpg)] bg-cover bg-bottom bg-no-repeat px-6 py-10'
+      className='flex min-bs-[100dvh] flex-col items-center bg-[url(/images/bg/tree.jpg)] bg-auto bg-bottom bg-center bg-no-repeat px-6 py-10'
       style={{ paddingTop: 'max(7.5rem, calc(env(safe-area-inset-top) + 5rem))' }}
     >
       <form

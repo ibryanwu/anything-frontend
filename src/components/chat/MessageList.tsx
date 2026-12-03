@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import CircularProgress from '@mui/material/CircularProgress'
 import Button from '@mui/material/Button'
@@ -15,9 +15,12 @@ import { CHAT_C } from '@/components/chat/chat-color-vars'
 import { messageListScrollSx, messageListShellSx } from '@/components/chat/chat-ui-tokens'
 
 const SCROLL_BOTTOM_THRESHOLD = 80
-const LOAD_OLDER_ROOT_MARGIN = '80px 0px 0px 0px'
-/** Only auto-fetch older pages after the user scrolls near the top (not on initial mount at scrollTop 0). */
-const LOAD_OLDER_SCROLL_TOP_MAX = 96
+
+type LoadOlderAnchor = {
+  messageId: string
+  /** Distance from the message top to the scroll viewport top. */
+  offsetFromViewport: number
+}
 
 type Props = {
   messages: TimelineMessage[]
@@ -58,33 +61,51 @@ export default function MessageList({
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
-  const topRef = useRef<HTMLDivElement>(null)
   const atBottomRef = useRef(true)
   const prevLenRef = useRef(messages.length)
-  const loadAnchorRef = useRef<{ top: number; height: number } | null>(null)
+  const loadAnchorRef = useRef<LoadOlderAnchor | null>(null)
   const loadingOlderIntentRef = useRef(false)
-  const nearTopAutoLoadRef = useRef(false)
-  const prevScrollTopRef = useRef(0)
+  /** Jump to latest messages once when the room first has content. */
+  const pendingInitialBottomRef = useRef(true)
   const [showNewChip, setShowNewChip] = useState(false)
 
-  const captureLoadOlderAnchor = useCallback(() => {
-    const el = scrollRef.current
-    if (el) {
+  const captureLoadOlderAnchor = useCallback((anchorMessageId?: string) => {
+    const root = scrollRef.current
+    const messageId = anchorMessageId ?? messages[0]?.id
+    if (!root || !messageId) {
+      loadingOlderIntentRef.current = true
+      atBottomRef.current = false
+
+      return
+    }
+    const msgEl = document.getElementById(`msg-${messageId}`)
+    if (msgEl) {
       loadAnchorRef.current = {
-        top: el.scrollTop,
-        height: el.scrollHeight
-      }
-      if (el.scrollTop <= LOAD_OLDER_SCROLL_TOP_MAX) {
-        atBottomRef.current = false
+        messageId,
+        offsetFromViewport: msgEl.getBoundingClientRect().top - root.getBoundingClientRect().top
       }
     }
     loadingOlderIntentRef.current = true
+    atBottomRef.current = false
+  }, [messages])
+
+  const applyLoadOlderAnchor = useCallback(() => {
+    const root = scrollRef.current
+    const anchor = loadAnchorRef.current
+    if (!root || !anchor) return false
+    const msgEl = document.getElementById(`msg-${anchor.messageId}`)
+    if (!msgEl) return false
+    const nextTop =
+      msgEl.getBoundingClientRect().top - root.getBoundingClientRect().top - anchor.offsetFromViewport
+    root.scrollTop += nextTop
+
+    return true
   }, [])
 
   const requestLoadOlder = useCallback(() => {
-    captureLoadOlderAnchor()
+    captureLoadOlderAnchor(messages[0]?.id)
     onLoadOlder?.()
-  }, [captureLoadOlderAnchor, onLoadOlder])
+  }, [captureLoadOlderAnchor, messages, onLoadOlder])
 
   const groupMeta = useMemo(() => buildMessageGroupMeta(messages), [messages])
 
@@ -109,8 +130,15 @@ export default function MessageList({
     return el.scrollHeight - el.scrollTop - el.clientHeight < SCROLL_BOTTOM_THRESHOLD
   }, [])
 
-  const scrollToEnd = useCallback((behavior: ScrollBehavior = 'smooth') => {
-    endRef.current?.scrollIntoView({ behavior, block: 'end' })
+  const scrollToEnd = useCallback((behavior: ScrollBehavior = 'auto') => {
+    const el = scrollRef.current
+    if (el) {
+      if (behavior === 'smooth') {
+        endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+      } else {
+        el.scrollTop = el.scrollHeight
+      }
+    }
     setShowNewChip(false)
     atBottomRef.current = true
   }, [])
@@ -120,16 +148,9 @@ export default function MessageList({
     if (!el) return
 
     const onScroll = () => {
-      const scrollTop = el.scrollTop
       const near = isNearBottom()
-      const scrolledUp = scrollTop < prevScrollTopRef.current - 8
-
-      prevScrollTopRef.current = scrollTop
       atBottomRef.current = near
       if (near) setShowNewChip(false)
-      if (scrolledUp && scrollTop <= LOAD_OLDER_SCROLL_TOP_MAX) {
-        nearTopAutoLoadRef.current = true
-      }
     }
 
     el.addEventListener('scroll', onScroll, { passive: true })
@@ -138,42 +159,55 @@ export default function MessageList({
   }, [isNearBottom])
 
   useEffect(() => {
-    if (loadingMore && scrollRef.current) {
-      captureLoadOlderAnchor()
-    }
-  }, [loadingMore, captureLoadOlderAnchor])
-
-  useEffect(() => {
     if (loading) {
-      nearTopAutoLoadRef.current = false
-      prevScrollTopRef.current = 0
       loadingOlderIntentRef.current = false
       loadAnchorRef.current = null
+      pendingInitialBottomRef.current = true
     }
   }, [loading])
 
-  useEffect(() => {
-    const root = scrollRef.current
-    const sentinel = topRef.current
-    if (!root || !sentinel || !hasMore || !onLoadOlder) return
+  useLayoutEffect(() => {
+    if (loading || scrollToMessageId || scrollToDateKey) return
+    if (!pendingInitialBottomRef.current || messages.length === 0) return
 
-    const observer = new IntersectionObserver(
-      entries => {
-        if (!entries.some(e => e.isIntersecting)) return
-        if (loadingMore) return
-        if (!nearTopAutoLoadRef.current) return
-        if (root.scrollTop > LOAD_OLDER_SCROLL_TOP_MAX) return
-        requestLoadOlder()
-      },
-      { root, rootMargin: LOAD_OLDER_ROOT_MARGIN, threshold: 0 }
-    )
-    observer.observe(sentinel)
+    const el = scrollRef.current
+    if (!el) return
 
-    return () => observer.disconnect()
-  }, [hasMore, loadingMore, requestLoadOlder])
+    el.scrollTop = el.scrollHeight
+    const frame = requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight
+      atBottomRef.current = true
+      prevLenRef.current = messages.length
+      pendingInitialBottomRef.current = false
+      setShowNewChip(false)
+    })
+
+    return () => cancelAnimationFrame(frame)
+  }, [loading, messages, messages.length, scrollToMessageId, scrollToDateKey])
+
+  useLayoutEffect(() => {
+    if (scrollToMessageId || scrollToDateKey) return
+
+    const anchor = loadAnchorRef.current
+    if (!anchor || !loadingOlderIntentRef.current) return
+
+    const grew = messages.length > prevLenRef.current
+    if (!grew) return
+
+    applyLoadOlderAnchor()
+    const frame = requestAnimationFrame(() => {
+      applyLoadOlderAnchor()
+      loadAnchorRef.current = null
+      loadingOlderIntentRef.current = false
+      prevLenRef.current = messages.length
+    })
+
+    return () => cancelAnimationFrame(frame)
+  }, [messages, messages.length, scrollToMessageId, scrollToDateKey, applyLoadOlderAnchor])
 
   useEffect(() => {
     if (scrollToMessageId) {
+      pendingInitialBottomRef.current = false
       const run = () => {
         const el = document.getElementById(`msg-${scrollToMessageId}`)
         if (el) {
@@ -186,24 +220,13 @@ export default function MessageList({
       return () => cancelAnimationFrame(frame)
     }
     if (scrollToDateKey) {
+      pendingInitialBottomRef.current = false
       document.getElementById(`day-${scrollToDateKey}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
       return
     }
 
-    const el = scrollRef.current
-    const anchor = loadAnchorRef.current
-    if (anchor && el) {
-      const applyAnchor = () => {
-        const delta = el.scrollHeight - anchor.height
-        el.scrollTop = anchor.top + delta
-      }
-      applyAnchor()
-      requestAnimationFrame(applyAnchor)
-      loadAnchorRef.current = null
-      loadingOlderIntentRef.current = false
-      prevLenRef.current = messages.length
-
+    if (loadingOlderIntentRef.current || pendingInitialBottomRef.current) {
       return
     }
 
@@ -212,14 +235,8 @@ export default function MessageList({
 
     if (!grew) return
 
-    if (loadingOlderIntentRef.current) {
-      loadingOlderIntentRef.current = false
-
-      return
-    }
-
     if (atBottomRef.current) {
-      scrollToEnd()
+      scrollToEnd('auto')
     } else {
       setShowNewChip(true)
     }
@@ -242,8 +259,12 @@ export default function MessageList({
 
   return (
     <Box sx={messageListShellSx}>
-      <Box ref={scrollRef} component='div' className='flex flex-col' sx={messageListScrollSx}>
-        <div key='top' ref={topRef} />
+      <Box
+        ref={scrollRef}
+        component='div'
+        className='flex flex-col'
+        sx={{ ...messageListScrollSx, overflowAnchor: 'none' }}
+      >
         {hasMore ? (
           <Box key='older' className='flex justify-center py-2'>
             <Button
