@@ -1,0 +1,433 @@
+'use client'
+
+import { useMemo } from 'react'
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type UseQueryResult
+} from '@tanstack/react-query'
+
+import { resolveAssetUrl } from '@/lib/assets/resolve-asset-url'
+import { combineEmojiLookup } from '@/lib/emoji/combined-emoji-lookup'
+
+import { chatApi, chatSocket, createIdempotencyKey } from '@/services/chat'
+import { USE_MOCK_CHAT } from '@/services/chat/config'
+import { getChatBearer, resetChatAuthExpiredFlag } from '@/services/chat/v1-client'
+import { useChatToken } from '@/lib/hooks/use-chat-token'
+import type {
+  CommentsPage,
+  CreateConversationInput,
+  ListTimelineMessagesParams,
+  SendLiveMessageInput
+} from '@/services/chat'
+import { getDisplayTimezone } from '@/lib/chat/display-timezone'
+import { alignTimelineMessageDisplay } from '@/lib/chat/format-message-time'
+import { applySelfAvatarToQueryCache } from '@/lib/chat/patch-self-avatar-cache'
+import { persistChatMeProfile, readChatMeProfile } from '@/lib/chat/chat-me-profile'
+import type { ChatMeProfile } from '@/services/chat'
+
+export const chatKeys = {
+  conversations: ['chat', 'conversations'] as const,
+  conversation: (id: string) => ['chat', 'conversation', id] as const,
+  members: (conversationId: string) => ['chat', 'members', conversationId] as const,
+  timeline: (conversationId: string, filterKey: string) =>
+    ['chat', 'timeline', conversationId, filterKey] as const,
+  timelineDays: (conversationId: string, tz: string) => ['chat', 'timeline-days', conversationId, tz] as const,
+  pinned: (conversationId: string, tz: string) => ['chat', 'pinned', conversationId, tz] as const,
+  statusDefinitions: ['chat', 'status-definitions'] as const,
+  emojiDictionary: (version: string, sourcePlatform?: string) =>
+    ['chat', 'emoji-dictionary', version, sourcePlatform ?? ''] as const,
+  comments: (conversationId: string, messageId: string) =>
+    ['chat', 'comments', conversationId, messageId] as const,
+  session: ['chat', 'session'] as const,
+  loginHistory: ['chat', 'login-history'] as const,
+  /** From business login or avatar upload; chat v1 has no GET /me. */
+  me: ['chat', 'me'] as const
+}
+
+function chatAuthEnabled() {
+  return USE_MOCK_CHAT || Boolean(getChatBearer())
+}
+
+export function useConversations() {
+  return useQuery({
+    queryKey: chatKeys.conversations,
+    queryFn: () => chatApi.listConversations(),
+    enabled: chatAuthEnabled()
+  })
+}
+
+export function useConversation(conversationId: string) {
+  return useQuery({
+    queryKey: chatKeys.conversation(conversationId),
+    queryFn: () => chatApi.getConversation(conversationId),
+    enabled: chatAuthEnabled() && Boolean(conversationId)
+  })
+}
+
+export function useCreateConversation() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: CreateConversationInput) => chatApi.createConversation(input),
+    onSuccess: detail => {
+      queryClient.invalidateQueries({ queryKey: chatKeys.conversations })
+      queryClient.setQueryData(chatKeys.conversation(detail.id), detail)
+    }
+  })
+}
+
+export function useDeleteConversation() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (conversationId: string) => chatApi.deleteConversation(conversationId),
+    onSuccess: (_data, conversationId) => {
+      queryClient.invalidateQueries({ queryKey: chatKeys.conversations })
+      queryClient.removeQueries({ queryKey: chatKeys.conversation(conversationId) })
+    }
+  })
+}
+
+export type TimelineFilter = {
+  fromDate?: string
+  toDate?: string
+}
+
+export function useTimelineMessages(conversationId: string, filter: TimelineFilter = {}) {
+  const displayTimezone = getDisplayTimezone()
+  const filterKey = `${displayTimezone}:${filter.fromDate ?? ''}:${filter.toDate ?? ''}`
+
+  return useInfiniteQuery({
+    queryKey: chatKeys.timeline(conversationId, filterKey),
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) => {
+      const params: ListTimelineMessagesParams = {
+        conversationId,
+        limit: 50,
+        displayTimezone,
+        fromDate: filter.fromDate,
+        toDate: filter.toDate
+      }
+      if (pageParam) {
+        params.cursor = pageParam
+        params.direction = 'older'
+      }
+      const page = await chatApi.listMessages(params)
+      
+return page
+    },
+    getNextPageParam: lastPage =>
+      lastPage.pageInfo.hasOlder && lastPage.pageInfo.olderCursor ? lastPage.pageInfo.olderCursor : undefined,
+    enabled: chatAuthEnabled() && Boolean(conversationId)
+  })
+}
+
+export function useTimelineDays(conversationId: string) {
+  const displayTimezone = getDisplayTimezone()
+  
+return useQuery({
+    queryKey: chatKeys.timelineDays(conversationId, displayTimezone),
+    queryFn: () => chatApi.getTimelineDays(conversationId, displayTimezone),
+    enabled: chatAuthEnabled() && Boolean(conversationId)
+  })
+}
+
+export function usePinnedMessages(conversationId: string) {
+  const displayTimezone = getDisplayTimezone()
+
+  return useQuery({
+    queryKey: chatKeys.pinned(conversationId, displayTimezone),
+    queryFn: () => chatApi.listPinnedMessages(conversationId, displayTimezone),
+    enabled: chatAuthEnabled() && Boolean(conversationId)
+  })
+}
+
+export type SendLiveMessagePayload =
+  | string
+  | {
+      body: string
+      imageKeys?: string[]
+    }
+
+export function useSendLiveMessage(conversationId: string) {
+  const queryClient = useQueryClient()
+  const displayTimezone = getDisplayTimezone()
+  const filterKey = `${displayTimezone}::`
+
+  return useMutation({
+    mutationFn: (payload: SendLiveMessagePayload) => {
+      const body = typeof payload === 'string' ? payload : payload.body
+      const imageKeys = typeof payload === 'string' ? undefined : payload.imageKeys
+      const input: SendLiveMessageInput = {
+        conversationId,
+        body,
+        imageKeys,
+        clientMessageId: createIdempotencyKey(),
+        idempotencyKey: createIdempotencyKey()
+      }
+
+      return chatApi.sendLiveMessage(input)
+    },
+    onSuccess: rawMessage => {
+      const message = alignTimelineMessageDisplay(rawMessage, displayTimezone)
+      queryClient.setQueryData(chatKeys.timeline(conversationId, filterKey), (old: unknown) => {
+        if (!old || typeof old !== 'object') return old
+        const data = old as { pages: Array<{ items: import('@/services/chat').TimelineMessage[] }> }
+        if (!data.pages?.length) return old
+        const pages = [...data.pages]
+        const last = pages[pages.length - 1]
+
+        pages[pages.length - 1] = {
+          ...last,
+          items: [...last.items.filter(m => m.id !== message.id), message].sort(
+            (a, b) =>
+              a.sentAt.localeCompare(b.sentAt) ||
+              Number(a.timelineSeq) - Number(b.timelineSeq)
+          )
+        }
+
+        return { ...data, pages }
+      })
+      void queryClient.invalidateQueries({ queryKey: chatKeys.conversations })
+      void queryClient.invalidateQueries({ queryKey: chatKeys.timelineDays(conversationId, displayTimezone) })
+    }
+  })
+}
+
+export function useConversationMembers(conversationId: string) {
+  return useQuery({
+    queryKey: chatKeys.members(conversationId),
+    queryFn: () => chatApi.listMembers(conversationId),
+    enabled: chatAuthEnabled() && Boolean(conversationId)
+  })
+}
+
+export function useBindMyParticipant(conversationId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (participantId: string) => chatApi.bindMyParticipant(conversationId, participantId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: chatKeys.conversation(conversationId) })
+      void queryClient.invalidateQueries({ queryKey: chatKeys.conversations })
+      void queryClient.invalidateQueries({ queryKey: chatKeys.members(conversationId) })
+    }
+  })
+}
+
+export function useMessageStatusDefinitions() {
+  return useQuery({
+    queryKey: chatKeys.statusDefinitions,
+    queryFn: () => chatApi.listMessageStatusDefinitions()
+  })
+}
+
+const EMOJI_DICTIONARY_STALE_MS = 5 * 60 * 1000
+
+export function useEmojiDictionaries(versions: string[]) {
+  const queryClient = useQueryClient()
+  const uniqueVersions = useMemo(
+    () => [...new Set(versions.map(v => v.trim()).filter(Boolean))],
+    [versions]
+  )
+
+  const queries = useQueries({
+    queries: uniqueVersions.map(version => ({
+      queryKey: chatKeys.emojiDictionary(version),
+      queryFn: () => chatApi.getEmojiDictionary(version),
+      enabled: chatAuthEnabled(),
+      staleTime: EMOJI_DICTIONARY_STALE_MS
+    }))
+  })
+
+  const lookup = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const q of queries) {
+      for (const item of q.data?.items ?? []) {
+        const url = resolveAssetUrl(item.assetUrl) ?? resolveAssetUrl(item.assetKey)
+        if (item.emojiKey && url) map.set(item.emojiKey, url)
+      }
+    }
+
+    const apiLookup = (emojiKey: string) => map.get(emojiKey) ?? null
+    return combineEmojiLookup(apiLookup)
+  }, [queries])
+
+  const invalidateVersion = (version: string) => {
+    void queryClient.invalidateQueries({ queryKey: chatKeys.emojiDictionary(version) })
+  }
+
+  return { lookup, invalidateVersion, isLoading: queries.some(q => q.isLoading) }
+}
+
+const COMPOSER_EMOJI_STALE_MS = 30 * 60 * 1000
+
+export function useComposerEmojiDictionary(sourcePlatform = 'wechat', version = 'v1') {
+  return useQuery({
+    queryKey: chatKeys.emojiDictionary(version, sourcePlatform),
+    queryFn: () => chatApi.getEmojiDictionary(version, sourcePlatform),
+    enabled: chatAuthEnabled(),
+    staleTime: COMPOSER_EMOJI_STALE_MS,
+    retry: false
+  })
+}
+
+export function useMessageComments(
+  conversationId: string,
+  messageId: string,
+  enabled: boolean,
+  initialComments?: import('@/services/chat').MessageComment[] | null
+): UseQueryResult<CommentsPage> {
+  const seeded: CommentsPage | undefined =
+    initialComments && initialComments.length > 0
+      ? { items: initialComments, pageInfo: { hasMore: false, nextCursor: null } }
+      : undefined
+
+  return useQuery<CommentsPage>({
+    queryKey: chatKeys.comments(conversationId, messageId),
+    queryFn: () => chatApi.listMessageComments(conversationId, messageId),
+    enabled: enabled && Boolean(messageId),
+    staleTime: seeded ? 30_000 : 0,
+    ...(seeded ? { initialData: seeded } : {})
+  })
+}
+
+export function useCreateComment(conversationId: string, messageId: string) {
+  const queryClient = useQueryClient()
+  const displayTimezone = getDisplayTimezone()
+  const filterKey = `${displayTimezone}::`
+
+  return useMutation({
+    mutationFn: (body: string) =>
+      chatApi.createMessageComment(conversationId, messageId, body, createIdempotencyKey()),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: chatKeys.comments(conversationId, messageId) })
+      void queryClient.invalidateQueries({ queryKey: chatKeys.timeline(conversationId, filterKey) })
+    }
+  })
+}
+
+export function useDeleteComment(conversationId: string, messageId: string) {
+  const queryClient = useQueryClient()
+  
+return useMutation({
+    mutationFn: (commentId: string) => chatApi.deleteMessageComment(conversationId, messageId, commentId),
+    onSuccess: () => {
+      const displayTimezone = getDisplayTimezone()
+      const filterKey = `${displayTimezone}::`
+      void queryClient.invalidateQueries({ queryKey: chatKeys.comments(conversationId, messageId) })
+      void queryClient.invalidateQueries({ queryKey: chatKeys.timeline(conversationId, filterKey) })
+    }
+  })
+}
+
+export function useMessageAction(conversationId: string) {
+  const queryClient = useQueryClient()
+  const displayTimezone = getDisplayTimezone()
+  const filterKey = `${displayTimezone}::`
+
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: chatKeys.timeline(conversationId, filterKey) })
+    void queryClient.invalidateQueries({ queryKey: chatKeys.pinned(conversationId, displayTimezone) })
+  }
+
+  const setAction = useMutation({
+    mutationFn: ({ messageId, action }: { messageId: string; action: 'PIN' | 'LIKE' | 'FAVORITE' }) =>
+      chatApi.setMessageAction(conversationId, messageId, action),
+    onSuccess: invalidate
+  })
+
+  const removeAction = useMutation({
+    mutationFn: ({ messageId, action }: { messageId: string; action: 'PIN' | 'LIKE' | 'FAVORITE' }) =>
+      chatApi.removeMessageAction(conversationId, messageId, action),
+    onSuccess: invalidate
+  })
+
+  const setStatus = useMutation({
+    mutationFn: ({ messageId, statusCode }: { messageId: string; statusCode: string }) =>
+      chatApi.setMessageStatus(conversationId, messageId, statusCode),
+    onSuccess: invalidate
+  })
+
+  const removeStatus = useMutation({
+    mutationFn: ({ messageId, statusCode }: { messageId: string; statusCode: string }) =>
+      chatApi.removeMessageStatus(conversationId, messageId, statusCode),
+    onSuccess: invalidate
+  })
+
+  return { setAction, removeAction, setStatus, removeStatus }
+}
+
+export type UseChatSessionOptions = {
+  refetchInterval?: number | false
+}
+
+export function useChatSession(options?: UseChatSessionOptions) {
+  return useQuery({
+    queryKey: chatKeys.session,
+    queryFn: () => chatApi.getSession(),
+    retry: false,
+    enabled: chatAuthEnabled(),
+    refetchInterval: options?.refetchInterval ?? false
+  })
+}
+
+export function useChatMe() {
+  return useQuery<ChatMeProfile | null>({
+    queryKey: chatKeys.me,
+    queryFn: () => readChatMeProfile(),
+    initialData: () => readChatMeProfile(),
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: Number.POSITIVE_INFINITY,
+    enabled: false
+  })
+}
+
+export function useUploadChatAvatar() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (file: File) => chatApi.uploadAvatar(file),
+    onSuccess: data => {
+      persistChatMeProfile(data.user)
+      queryClient.setQueryData(chatKeys.me, data.user)
+      const displayAvatarUrl = data.user.avatarUrl ?? data.avatarUrl ?? data.avatarKey
+      applySelfAvatarToQueryCache(queryClient, displayAvatarUrl, {
+        givenName: data.user.givenName,
+        displayName: data.user.displayName
+      })
+      void queryClient.invalidateQueries({ queryKey: chatKeys.conversations })
+      void queryClient.invalidateQueries({ queryKey: ['chat', 'conversation'] })
+      void queryClient.invalidateQueries({ queryKey: ['chat', 'timeline'] })
+      void queryClient.invalidateQueries({ queryKey: ['chat', 'pinned'] })
+    }
+  })
+}
+
+export function useRenewChatSession() {
+  const { setChatToken } = useChatToken()
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: () => chatApi.renewSession(),
+    onSuccess: data => {
+      setChatToken(data.accessToken, data.expiresAt)
+      resetChatAuthExpiredFlag()
+      chatSocket.reconnect()
+      void queryClient.invalidateQueries({ queryKey: chatKeys.session })
+    }
+  })
+}
+
+export function useLoginHistory() {
+  return useQuery({
+    queryKey: chatKeys.loginHistory,
+    queryFn: () => chatApi.listLoginHistory(20),
+    retry: false,
+    enabled: chatAuthEnabled()
+  })
+}

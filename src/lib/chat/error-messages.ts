@@ -1,0 +1,27 @@
+type ErrorDict = Record<string, string>
+
+const FALLBACK: Record<string, string> = {
+  VALIDATION_FAILED: '请检查填写内容',
+  REVISION_CONFLICT: '内容已更新，请刷新后重试',
+  IDEMPOTENCY_KEY_REUSED: '请勿重复提交',
+  TOKEN_EXPIRED: '登录已过期，请重新登录',
+  TOKEN_MISSING: '请先登录',
+  TOKEN_INVALID: '登录无效，请重新登录',
+  CHAT_UNAVAILABLE: '聊天功能暂不可用',
+  PIN_LIMIT_EXCEEDED: '置顶数量已达上限',
+  COMMENT_LIMIT_EXCEEDED: '评论数量已达上限',
+  UNMAPPED_PARTICIPANT: '请先绑定会话参与者后再发送',
+  SENDER_USER_AMBIGUOUS: '多名成员配置了相同导入名',
+  PARTICIPANT_USER_NOT_BOUND: '成员尚未绑定参与者',
+  FORBIDDEN: '无权限执行此操作',
+  EMPTY_BODY: '消息内容不能为空',
+  UNKNOWN: '操作失败，请稍后重试'
+}
+
+export function chatErrorMessage(code: string, dictionary?: ErrorDict): string {
+  if (dictionary && code in dictionary) {
+    return dictionary[code as keyof ErrorDict]
+  }
+  
+return FALLBACK[code] ?? code
+}

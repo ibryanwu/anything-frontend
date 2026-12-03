@@ -1,0 +1,319 @@
+'use client'
+
+import { useCallback, useRef, useState, type ClipboardEvent } from 'react'
+import Box from '@mui/material/Box'
+import IconButton from '@mui/material/IconButton'
+import TextField from '@mui/material/TextField'
+import Tooltip from '@mui/material/Tooltip'
+import useMediaQuery from '@mui/material/useMediaQuery'
+import { useTheme } from '@mui/material/styles'
+import SendIcon from '@mui/icons-material/Send'
+import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
+import EmojiEmotionsOutlinedIcon from '@mui/icons-material/EmojiEmotionsOutlined'
+import CircularProgress from '@mui/material/CircularProgress'
+import { toast } from 'react-toastify'
+
+import WechatBracketEmojiPicker from '@/components/chat/WechatBracketEmojiPicker'
+import { useComposerEmojiDictionary } from '@/hooks/chat/use-chat-queries'
+import { chatApi } from '@/services/chat'
+import { ChatV1HttpError } from '@/services/chat'
+import { chatErrorMessage } from '@/lib/chat/error-messages'
+import { CHAT_UI } from '@/components/chat/chat-ui-tokens'
+import { CHAT_C } from '@/components/chat/chat-color-vars'
+import { chatSecondaryIconButtonSx, chatSendButtonSx } from '@/components/chat/chat-button-styles'
+
+export type SendMessagePayload = {
+  body: string
+  imageKeys?: string[]
+}
+
+type Props = {
+  conversationId: string
+  sourcePlatform?: string
+  placeholder: string
+  sendLabel: string
+  photoLabel?: string
+  emojiLabel?: string
+  errorDict?: Record<string, string>
+  onSend: (payload: SendMessagePayload) => Promise<void> | void
+  disabled?: boolean
+}
+
+const MAX_IMAGES = 9
+
+function imageExtension(mime: string): string {
+  if (mime === 'image/jpeg') return 'jpg'
+  if (mime === 'image/webp') return 'webp'
+  if (mime === 'image/gif') return 'gif'
+  return 'png'
+}
+
+function pasteScreenshotStamp(): string {
+  const d = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
+}
+
+function filesFromClipboard(items: DataTransferItemList): File[] {
+  const stamp = pasteScreenshotStamp()
+  const out: File[] = []
+  let index = 0
+
+  for (const item of Array.from(items)) {
+    if (item.kind !== 'file' || !item.type.startsWith('image/')) continue
+    const blob = item.getAsFile()
+    if (!blob) continue
+    const ext = imageExtension(item.type)
+    const suffix = index === 0 ? '' : `-${index + 1}`
+    out.push(new File([blob], `screenshot-${stamp}${suffix}.${ext}`, { type: item.type }))
+    index += 1
+  }
+
+  return out
+}
+
+export default function MessageInput({
+  conversationId,
+  sourcePlatform = 'wechat',
+  placeholder,
+  sendLabel,
+  photoLabel = '照片',
+  emojiLabel = '表情',
+  errorDict,
+  onSend,
+  disabled
+}: Props) {
+  const theme = useTheme()
+  const showTooltip = useMediaQuery(theme.breakpoints.up('sm'))
+  const [text, setText] = useState('')
+  const [pendingKeys, setPendingKeys] = useState<string[]>([])
+  const [uploading, setUploading] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const emojiButtonRef = useRef<HTMLButtonElement>(null)
+  const selectionRef = useRef({ start: 0, end: 0 })
+
+  const { data: emojiDict, isError: emojiDictError } = useComposerEmojiDictionary(sourcePlatform, 'v1')
+
+  const busy = disabled || sending || uploading
+  const canSend = Boolean(text.trim()) || pendingKeys.length > 0
+
+  const captureSelection = useCallback(() => {
+    const el = inputRef.current
+    if (!el) return
+    selectionRef.current = {
+      start: el.selectionStart ?? text.length,
+      end: el.selectionEnd ?? text.length
+    }
+  }, [text.length])
+
+  const insertEmojiToken = useCallback(
+    (token: string) => {
+      const { start, end } = selectionRef.current
+      setText(prev => {
+        const before = prev.slice(0, start)
+        const after = prev.slice(end)
+        const next = before + token + after
+        const pos = before.length + token.length
+        queueMicrotask(() => {
+          const el = inputRef.current
+          if (!el) return
+          el.focus()
+          el.setSelectionRange(pos, pos)
+          selectionRef.current = { start: pos, end: pos }
+        })
+
+        return next
+      })
+    },
+    []
+  )
+
+  const submit = async () => {
+    const value = text.trim()
+    if ((!value && pendingKeys.length === 0) || busy) return
+    setSending(true)
+    try {
+      await onSend({ body: value, imageKeys: pendingKeys.length ? pendingKeys : undefined })
+      setText('')
+      setPendingKeys([])
+      selectionRef.current = { start: 0, end: 0 }
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const uploadImageFiles = useCallback(
+    async (files: File[]) => {
+      if (!files.length || busy) return
+      setUploading(true)
+      try {
+        const next: string[] = [...pendingKeys]
+        for (const file of files) {
+          if (next.length >= MAX_IMAGES) break
+          if (!file.type.startsWith('image/')) continue
+          const uploaded = await chatApi.uploadMessageImage(conversationId, file)
+          next.push(uploaded.objectKey)
+        }
+        setPendingKeys(next)
+      } catch (e) {
+        const code = e instanceof ChatV1HttpError ? e.code : 'UNKNOWN'
+        toast.error(chatErrorMessage(code, errorDict) ?? '上传失败')
+      } finally {
+        setUploading(false)
+        if (fileRef.current) fileRef.current.value = ''
+      }
+    },
+    [busy, conversationId, errorDict, pendingKeys]
+  )
+
+  const onPickFiles = async (files: FileList | null) => {
+    if (!files?.length) return
+    await uploadImageFiles(Array.from(files))
+  }
+
+  const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
+    if (busy || pendingKeys.length >= MAX_IMAGES) return
+    const images = filesFromClipboard(e.clipboardData.items)
+    if (!images.length) return
+    e.preventDefault()
+    void uploadImageFiles(images)
+  }
+
+  const openEmojiPicker = () => {
+    if (emojiDictError || !emojiDict?.items?.length) {
+      toast.info('表情字典暂不可用')
+
+      return
+    }
+    captureSelection()
+    setPickerOpen(true)
+  }
+
+  const photoButton = (
+    <IconButton
+      aria-label={photoLabel}
+      disabled={busy || pendingKeys.length >= MAX_IMAGES}
+      onClick={() => fileRef.current?.click()}
+      sx={chatSecondaryIconButtonSx(pendingKeys.length > 0)}
+    >
+      {uploading ? <CircularProgress size={20} sx={{ color: CHAT_C.primary }} /> : <ImageOutlinedIcon />}
+    </IconButton>
+  )
+
+  const emojiButton = (
+    <IconButton
+      ref={emojiButtonRef}
+      aria-label={emojiLabel}
+      disabled={busy}
+      onClick={openEmojiPicker}
+      sx={chatSecondaryIconButtonSx(pickerOpen)}
+    >
+      <EmojiEmotionsOutlinedIcon />
+    </IconButton>
+  )
+
+  const sendButton = (
+    <IconButton
+      aria-label={sendLabel}
+      type='submit'
+      disabled={busy || !canSend}
+      sx={chatSendButtonSx(canSend, busy)}
+    >
+      {sending ? <CircularProgress size={20} sx={{ color: 'inherit' }} /> : <SendIcon />}
+    </IconButton>
+  )
+
+  return (
+    <Box
+      component='form'
+      sx={{
+        flexShrink: 0,
+        zIndex: 2,
+        borderTop: `1px solid ${CHAT_C.border}`,
+        px: 1.5,
+        pt: 1,
+        pb: 'max(10px, env(safe-area-inset-bottom))',
+        bgcolor: CHAT_C.surface
+      }}
+      onSubmit={e => {
+        e.preventDefault()
+        void submit()
+      }}
+    >
+      {pendingKeys.length > 0 ? (
+        <Box component='span' sx={{ fontSize: 11, color: CHAT_C.textSecondary, mb: 0.5, display: 'block' }}>
+          已选 {pendingKeys.length} 张图片
+        </Box>
+      ) : null}
+      <Box className='flex items-center' sx={{ gap: 1.25 }}>
+        <input
+          ref={fileRef}
+          type='file'
+          accept='image/*'
+          multiple
+          className='hidden'
+          onChange={e => void onPickFiles(e.target.files)}
+        />
+        {showTooltip ? <Tooltip title={photoLabel}>{photoButton}</Tooltip> : photoButton}
+        <TextField
+          fullWidth
+          size='small'
+          multiline
+          maxRows={4}
+          placeholder={placeholder}
+          value={text}
+          disabled={busy}
+          onChange={e => {
+            setText(e.target.value)
+            captureSelection()
+          }}
+          onPaste={onPaste}
+          onSelect={captureSelection}
+          onClick={captureSelection}
+          onKeyUp={captureSelection}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              void submit()
+            }
+          }}
+          slotProps={{
+            input: {
+              inputRef
+            }
+          }}
+          sx={{
+            '& .MuiOutlinedInput-root': {
+              borderRadius: `${CHAT_UI.inputRadius}px`,
+              bgcolor: CHAT_C.inputBg,
+              color: CHAT_C.text,
+              fontSize: 15,
+              alignItems: 'center',
+              '& fieldset': { borderColor: 'transparent' },
+              '&:hover fieldset': { borderColor: CHAT_C.border },
+              '&.Mui-focused': { boxShadow: CHAT_C.focusRing },
+              '&.Mui-focused fieldset': { borderColor: CHAT_C.primary, borderWidth: 1 }
+            },
+            '& .MuiInputBase-input::placeholder': {
+              color: CHAT_C.textSecondary,
+              opacity: 1
+            }
+          }}
+        />
+        {showTooltip ? <Tooltip title={emojiLabel}>{emojiButton}</Tooltip> : emojiButton}
+        {showTooltip ? <Tooltip title={sendLabel}>{sendButton}</Tooltip> : sendButton}
+      </Box>
+      <WechatBracketEmojiPicker
+        open={pickerOpen}
+        anchorEl={emojiButtonRef.current}
+        items={emojiDict?.items}
+        onClose={() => setPickerOpen(false)}
+        onPick={token => insertEmojiToken(token)}
+      />
+    </Box>
+  )
+}

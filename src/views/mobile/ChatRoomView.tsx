@@ -1,0 +1,548 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import AppBar from '@mui/material/AppBar'
+import Alert from '@mui/material/Alert'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import IconButton from '@mui/material/IconButton'
+import Tooltip from '@mui/material/Tooltip'
+import useMediaQuery from '@mui/material/useMediaQuery'
+import { useTheme } from '@mui/material/styles'
+import Toolbar from '@mui/material/Toolbar'
+import Typography from '@mui/material/Typography'
+import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import FormatListBulletedIcon from '@mui/icons-material/FormatListBulleted'
+import SettingsIcon from '@mui/icons-material/Settings'
+import { useParams, useRouter } from 'next/navigation'
+import { toast } from 'react-toastify'
+
+import ChatDayCalendar from '@/components/chat/ChatDayCalendar'
+import ConversationImportDialog, {
+  type ConversationImportLabels
+} from '@/components/chat/ConversationImportDialog'
+import MessageActionSheet, { type ActionSheetMode } from '@/components/chat/MessageActionSheet'
+import MessageCommentsPanel from '@/components/chat/MessageCommentsPanel'
+import MessageInput from '@/components/chat/MessageInput'
+import ParticipantBindBar from '@/components/chat/ParticipantBindBar'
+import ChatConnectionStatus from '@/components/chat/ChatConnectionStatus'
+import MessageList from '@/components/chat/MessageList'
+import PinnedMessagesBar from '@/components/chat/PinnedMessagesBar'
+import ChatThemeScope from '@/components/chat/ChatThemeScope'
+import { CHAT_C } from '@/components/chat/chat-color-vars'
+import { CHAT_UI } from '@/components/chat/chat-ui-tokens'
+import { chatToolIconButtonSx } from '@/components/chat/chat-button-styles'
+import {
+  useChatMe,
+  useChatSession,
+  useConversation,
+  useConversationMembers,
+  useEmojiDictionaries,
+  useMessageAction,
+  useMessageStatusDefinitions,
+  usePinnedMessages,
+  useSendLiveMessage,
+  useTimelineDays,
+  useTimelineMessages
+} from '@/hooks/chat/use-chat-queries'
+import { useConversationRealtime } from '@/hooks/chat/use-conversation-realtime'
+import { chatApi, ChatV1HttpError } from '@/services/chat'
+import type { TimelineMessage } from '@/services/chat'
+import { chatErrorMessage } from '@/lib/chat/error-messages'
+import { getDisplayTimezone } from '@/lib/chat/display-timezone'
+import { alignTimelineMessageDisplay } from '@/lib/chat/format-message-time'
+import type { Locale } from '@configs/i18n'
+import { collectEmojiDictionaryVersions } from '@/lib/chat/resolve-emoji-segment'
+import { getLocalizedUrl } from '@/utils/i18n'
+
+type Dict = {
+  chat: {
+    inputPlaceholder: string
+    send: string
+    uploadPhoto?: string
+    emoji?: string
+    settings: string
+    allConversations?: string
+    calendar: { pickDate: string; confirm: string }
+    noMessagesOnDay: string
+    unavailable: string
+    actionSheet: {
+      pin: string
+      unpin: string
+      like: string
+      unlike: string
+      favorite: string
+      unfavorite: string
+      comments: string
+      copy: string
+      status: string
+      messageTags: string
+      clearTags: string
+    }
+    comments: { placeholder: string; send: string; empty: string }
+    bindParticipant?: { title: string; hint: string; confirm: string }
+    pinnedBar?: { expand: string; countTemplate: string; unpin: string }
+    import?: ConversationImportLabels
+    connection?: {
+      mock: string
+      connecting: string
+      syncing: string
+      live: string
+      offline: string
+      connected: string
+    }
+    errors?: Record<string, string>
+  }
+}
+
+const DEFAULT_IMPORT_LABELS: ConversationImportLabels = {
+  button: '导入',
+  parsing: '解析中…',
+  title: '粘贴导入聊天记录',
+  textLabel: '聊天正文',
+  textPlaceholder: '粘贴发言人 + 时间 + 正文格式的聊天记录',
+  start: '开始导入',
+  cancel: '取消',
+  success: '导入完成',
+  successSummary: '成功 {success} 条，跳过重复 {skipped} 条',
+  processing: '处理中…',
+  forceReimport: '强制重新导入（相同正文将重新解析）',
+  failed: '导入失败',
+  blockedTitle: '无法确认入库，请先处理以下问题：',
+  unmappedHint: '请在用户管理配置 chatImportName，与文中发言人一致',
+  ambiguousHint: '多名成员配置了相同导入名，请修正',
+  unboundHint: '请确保相关成员已加入会话且已绑定 participantId',
+  requestIdSuffix: 'requestId'
+}
+
+export default function ChatRoomView({
+  conversationId,
+  dictionary,
+  variant = 'standalone',
+  onShowConversationList
+}: {
+  conversationId: string
+  dictionary: Dict
+  /** When embedded on the chat tab as the default room, back shows the session list. */
+  variant?: 'standalone' | 'homeDefault'
+  onShowConversationList?: () => void
+}) {
+  const router = useRouter()
+  const { lang } = useParams<{ lang: Locale }>()
+  const [dateFilter, setDateFilter] = useState<{ fromDate?: string; toDate?: string }>({})
+  const [scrollToDateKey, setScrollToDateKey] = useState<string | null>(null)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [sheetMode, setSheetMode] = useState<ActionSheetMode>(null)
+  const [activeMessage, setActiveMessage] = useState<TimelineMessage | null>(null)
+  const [menuAnchorEl, setMenuAnchorEl] = useState<HTMLElement | null>(null)
+  const [supplementalMessages, setSupplementalMessages] = useState<TimelineMessage[]>([])
+  const [scrollToMessageId, setScrollToMessageId] = useState<string | null>(null)
+  const [flashMessageId, setFlashMessageId] = useState<string | null>(null)
+  const [importOpen, setImportOpen] = useState(false)
+  const [importRunning, setImportRunning] = useState(false)
+
+  useConversationRealtime(conversationId)
+
+  const { data: conversation } = useConversation(conversationId)
+  const { data: members } = useConversationMembers(conversationId)
+  const { data: chatMe } = useChatMe()
+  const { data: chatSession } = useChatSession()
+  const timeline = useTimelineMessages(conversationId, dateFilter)
+  const pinnedQuery = usePinnedMessages(conversationId)
+  const { data: timelineDays } = useTimelineDays(conversationId)
+  const { data: statusDefs } = useMessageStatusDefinitions()
+  const sendMessage = useSendLiveMessage(conversationId)
+  const actions = useMessageAction(conversationId)
+
+  const importLabels = dictionary.chat.import ?? DEFAULT_IMPORT_LABELS
+  const isOwner = useMemo(() => {
+    const userId = chatMe?.id ?? chatSession?.userId
+    if (!userId || !members?.length) return false
+
+    return members.some(m => m.userId === userId && m.role === 'OWNER')
+  }, [chatMe?.id, chatSession?.userId, members])
+
+  const messages = useMemo(() => {
+    const tz = getDisplayTimezone()
+    const map = new Map<string, TimelineMessage>()
+    const base = timeline.data?.pages.flatMap(p => p.items) ?? []
+
+    for (const m of [...base, ...supplementalMessages]) {
+      map.set(m.id, alignTimelineMessageDisplay(m, tz))
+    }
+
+    return [...map.values()].sort(
+      (a, b) => a.sentAt.localeCompare(b.sentAt) || Number(a.timelineSeq) - Number(b.timelineSeq)
+    )
+  }, [timeline.data?.pages, supplementalMessages])
+
+  const emojiDictionaryVersions = useMemo(
+    () => collectEmojiDictionaryVersions(messages),
+    [messages]
+  )
+  const { lookup: emojiLookup, invalidateVersion: invalidateEmojiDictionary } =
+    useEmojiDictionaries(emojiDictionaryVersions)
+
+  const pinnedMessages = useMemo(() => {
+    const tz = getDisplayTimezone()
+
+    return (pinnedQuery.data ?? []).map(m => alignTimelineMessageDisplay(m, tz))
+  }, [pinnedQuery.data])
+
+  useEffect(() => {
+    if (!flashMessageId) return
+    const timer = setTimeout(() => setFlashMessageId(null), 2200)
+
+    return () => clearTimeout(timer)
+  }, [flashMessageId])
+
+  const navigateToMessage = useCallback(
+    async (messageId: string) => {
+      setDateFilter({})
+      setScrollToDateKey(null)
+      const tz = getDisplayTimezone()
+      const inList = messages.some(m => m.id === messageId)
+      if (!inList) {
+        try {
+          const ctx = await chatApi.getMessageContext({
+            conversationId,
+            messageId,
+            displayTimezone: tz,
+            before: 25,
+            after: 25
+          })
+          setSupplementalMessages(prev => {
+            const map = new Map(prev.map(m => [m.id, m]))
+            for (const m of ctx.items) {
+              map.set(m.id, alignTimelineMessageDisplay(m, tz))
+            }
+
+            return [...map.values()]
+          })
+        } catch (e) {
+          const code = e instanceof ChatV1HttpError ? e.code : 'UNKNOWN'
+          toast.error(chatErrorMessage(code, dictionary.chat.errors))
+
+          return
+        }
+      }
+      setFlashMessageId(messageId)
+      setScrollToMessageId(messageId)
+    },
+    [conversationId, dictionary.chat.errors, messages]
+  )
+
+  const theme = useTheme()
+  const showToolbarTooltip = useMediaQuery(theme.breakpoints.up('sm'))
+
+  const title = conversation?.title ?? '会话'
+
+  const handleSelectDate = useCallback(
+    (dateKey: string | null) => {
+      if (!dateKey) {
+        setDateFilter({})
+        setScrollToDateKey(null)
+
+        return
+      }
+      const hasDay = timelineDays?.some(d => d.dateKey === dateKey)
+      if (!hasDay) {
+        toast.info(dictionary.chat.noMessagesOnDay)
+
+        return
+      }
+      setDateFilter({ fromDate: dateKey, toDate: dateKey })
+      setScrollToDateKey(dateKey)
+    },
+    [dictionary.chat.noMessagesOnDay, timelineDays]
+  )
+
+  const openSheet = (message: TimelineMessage, anchorEl: HTMLElement) => {
+    setActiveMessage(message)
+    setMenuAnchorEl(anchorEl)
+    setSheetMode('menu')
+    setSheetOpen(true)
+  }
+
+  const closeSheet = () => {
+    setSheetOpen(false)
+    setSheetMode(null)
+    setActiveMessage(null)
+    setMenuAnchorEl(null)
+  }
+
+  const runAction = async (fn: () => Promise<unknown>) => {
+    try {
+      await fn()
+    } catch (e) {
+      const code = e instanceof ChatV1HttpError ? e.code : 'UNKNOWN'
+      toast.error(chatErrorMessage(code, dictionary.chat.errors))
+    }
+  }
+
+  return (
+    <ChatThemeScope className='h-full min-h-0 w-full flex-1'>
+      <AppBar
+        position='static'
+        elevation={0}
+        sx={{
+          flexShrink: 0,
+          pt: 'env(safe-area-inset-top)',
+          bgcolor: CHAT_C.surface,
+          color: CHAT_C.text,
+          borderBottom: `1px solid ${CHAT_C.border}`,
+          boxShadow: 'none'
+        }}
+      >
+        <Toolbar variant='dense' disableGutters sx={{ px: 1, minHeight: 48, gap: 0.5 }}>
+          {showToolbarTooltip ? (
+            <Tooltip
+              title={
+                variant === 'homeDefault' ? dictionary.chat.allConversations ?? '全部会话' : '返回'
+              }
+            >
+              <IconButton
+                edge='start'
+                onClick={() => (variant === 'homeDefault' ? onShowConversationList?.() : router.back())}
+                aria-label={
+                  variant === 'homeDefault' ? dictionary.chat.allConversations ?? '全部会话' : '返回'
+                }
+                sx={chatToolIconButtonSx}
+              >
+                {variant === 'homeDefault' ? <FormatListBulletedIcon /> : <ArrowBackIcon />}
+              </IconButton>
+            </Tooltip>
+          ) : (
+            <IconButton
+              edge='start'
+              onClick={() => (variant === 'homeDefault' ? onShowConversationList?.() : router.back())}
+              aria-label={
+                variant === 'homeDefault' ? dictionary.chat.allConversations ?? '全部会话' : '返回'
+              }
+              sx={chatToolIconButtonSx}
+            >
+              {variant === 'homeDefault' ? <FormatListBulletedIcon /> : <ArrowBackIcon />}
+            </IconButton>
+          )}
+          <Typography
+            variant='subtitle1'
+            className='min-w-0 shrink-0 truncate'
+            sx={{
+              maxWidth: '38%',
+              color: CHAT_C.text,
+              fontSize: CHAT_UI.navTitleFontSize,
+              fontWeight: 600,
+              lineHeight: 1.25
+            }}
+          >
+            {title}
+          </Typography>
+          <ChatDayCalendar
+            compact
+            days={timelineDays}
+            selectedDateKey={dateFilter.fromDate}
+            onSelectDate={handleSelectDate}
+            pickDateLabel={dictionary.chat.calendar.pickDate}
+            confirmLabel={dictionary.chat.calendar.confirm}
+          />
+          <ChatConnectionStatus
+            conversationId={conversationId}
+            dense
+            labels={
+              dictionary.chat.connection ?? {
+                mock: '模拟',
+                connecting: '连接中',
+                syncing: '同步中',
+                live: '实时',
+                offline: '未连接',
+                connected: '已连接'
+              }
+            }
+          />
+          {isOwner ? (
+            <Button
+              size='small'
+              disabled={importRunning}
+              onClick={() => setImportOpen(true)}
+              aria-label={importLabels.button}
+              sx={{
+                flexShrink: 0,
+                minWidth: 'auto',
+                px: 1,
+                color: CHAT_C.text,
+                fontSize: 13,
+                fontWeight: 600,
+                textTransform: 'none'
+              }}
+            >
+              {importRunning ? importLabels.parsing : importLabels.button}
+            </Button>
+          ) : null}
+          {showToolbarTooltip ? (
+            <Tooltip title={dictionary.chat.settings}>
+              <IconButton
+                edge='end'
+                onClick={() => router.push(getLocalizedUrl('/settings', lang))}
+                aria-label={dictionary.chat.settings}
+                sx={chatToolIconButtonSx}
+              >
+                <SettingsIcon />
+              </IconButton>
+            </Tooltip>
+          ) : (
+            <IconButton
+              edge='end'
+              onClick={() => router.push(getLocalizedUrl('/settings', lang))}
+              aria-label={dictionary.chat.settings}
+              sx={chatToolIconButtonSx}
+            >
+              <SettingsIcon />
+            </IconButton>
+          )}
+        </Toolbar>
+      </AppBar>
+      <Box sx={{ flexShrink: 0, minHeight: 0 }}>
+        <PinnedMessagesBar
+          items={pinnedMessages}
+        labels={
+          dictionary.chat.pinnedBar ?? {
+            expand: '展开置顶',
+            countTemplate: '{count} 条置顶',
+            unpin: '取消置顶'
+          }
+        }
+        onNavigate={messageId => void navigateToMessage(messageId)}
+          onUnpin={messageId => {
+            void runAction(() => actions.removeAction.mutateAsync({ messageId, action: 'PIN' }))
+          }}
+        />
+        {timeline.isError ? (
+          <Alert severity='warning' className='mx-2 mt-1' sx={{ flexShrink: 0 }}>
+            {dictionary.chat.unavailable}
+          </Alert>
+        ) : null}
+        {conversation?.participants?.length ? (
+          <ParticipantBindBar
+            conversationId={conversationId}
+            participants={conversation.participants}
+            labels={
+              dictionary.chat.bindParticipant ?? {
+                title: '请选择你在本对话中扮演的角色',
+                hint: '绑定后才能发送实时消息。',
+                confirm: '绑定'
+              }
+            }
+            errorDict={dictionary.chat.errors}
+          />
+        ) : null}
+      </Box>
+      <MessageList
+        messages={messages}
+        loading={timeline.isLoading}
+        loadingMore={timeline.isFetchingNextPage}
+        hasMore={timeline.hasNextPage}
+        onLoadOlder={() => void timeline.fetchNextPage()}
+        statusDefs={statusDefs}
+        selectedMessageId={
+          sheetOpen && sheetMode === 'menu' && activeMessage ? activeMessage.id : null
+        }
+        flashMessageId={flashMessageId}
+        scrollToMessageId={scrollToMessageId}
+        onScrolledToMessage={() => setScrollToMessageId(null)}
+        onLongPress={openSheet}
+        onCommentsClick={m => {
+          setActiveMessage(m)
+          setSheetMode('comments')
+          setSheetOpen(true)
+        }}
+        scrollToDateKey={scrollToDateKey}
+        onRetry={m => {
+          if (m.bodyRaw || m.segments.some(s => s.type === 'image')) {
+            sendMessage.mutate({ body: m.bodyRaw ?? '', imageKeys: undefined })
+          }
+        }}
+        emojiLookup={emojiLookup}
+        onEmojiDictionaryStale={invalidateEmojiDictionary}
+      />
+      <MessageInput
+        conversationId={conversationId}
+        sourcePlatform={conversation?.sourcePlatform ?? 'wechat'}
+        placeholder={dictionary.chat.inputPlaceholder}
+        sendLabel={dictionary.chat.send}
+        photoLabel={dictionary.chat.uploadPhoto ?? '照片'}
+        emojiLabel={dictionary.chat.emoji ?? '表情'}
+        errorDict={dictionary.chat.errors}
+        disabled={sendMessage.isPending}
+        onSend={async payload => {
+          try {
+            await sendMessage.mutateAsync(payload)
+            setDateFilter({})
+            setScrollToDateKey(null)
+          } catch (e) {
+            const code = e instanceof ChatV1HttpError ? e.code : 'UNKNOWN'
+            toast.error(chatErrorMessage(code, dictionary.chat.errors))
+          }
+        }}
+      />
+      <MessageActionSheet
+        open={sheetOpen}
+        message={activeMessage}
+        mode={sheetMode}
+        anchorEl={menuAnchorEl}
+        onClose={closeSheet}
+        onOpenComments={() => setSheetMode('comments')}
+        statusOptions={(statusDefs ?? []).map(d => ({ code: d.code, label: d.label, tone: d.tone }))}
+        labels={dictionary.chat.actionSheet}
+        onClearStatuses={() => {
+          if (!activeMessage) return
+          const messageId = activeMessage.id
+          const codes = [...activeMessage.annotations.statuses]
+          closeSheet()
+          for (const code of codes) {
+            void runAction(() => actions.removeStatus.mutateAsync({ messageId, statusCode: code }))
+          }
+        }}
+        onToggleAction={(action, active) => {
+          if (!activeMessage) return
+          const messageId = activeMessage.id
+          closeSheet()
+          void runAction(() =>
+            active
+              ? actions.removeAction.mutateAsync({ messageId, action })
+              : actions.setAction.mutateAsync({ messageId, action })
+          )
+        }}
+        onToggleStatus={(code, active) => {
+          if (!activeMessage) return
+          const messageId = activeMessage.id
+          closeSheet()
+          void runAction(() =>
+            active
+              ? actions.removeStatus.mutateAsync({ messageId, statusCode: code })
+              : actions.setStatus.mutateAsync({ messageId, statusCode: code })
+          )
+        }}
+      >
+        {activeMessage ? (
+          <MessageCommentsPanel
+            conversationId={conversationId}
+            messageId={activeMessage.id}
+            initialComments={activeMessage.comments}
+            labels={dictionary.chat.comments}
+            errorDict={dictionary.chat.errors}
+          />
+        ) : null}
+      </MessageActionSheet>
+      {isOwner ? (
+        <ConversationImportDialog
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          conversationId={conversationId}
+          labels={importLabels}
+          errorDict={dictionary.chat.errors}
+          onRunningChange={setImportRunning}
+        />
+      ) : null}
+    </ChatThemeScope>
+  )
+}

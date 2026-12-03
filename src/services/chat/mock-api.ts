@@ -1,0 +1,641 @@
+import { normalizeMessageComments } from '@/lib/chat/normalize-message-comment'
+import { segmentMessageBodyPlainText } from '@/lib/emoji/segment-message-body'
+
+import {
+  MOCK_COMMENTS,
+  MOCK_CONVERSATIONS,
+  MOCK_MESSAGES,
+  MOCK_STATUS_DEFINITIONS,
+  MOCK_TIMELINE_DAYS
+} from './mock-data'
+import type {
+  ChatSession,
+  ChatV1Api,
+  ConversationListItem,
+  ImportBatch,
+  ListTimelineMessagesParams,
+  MessageAction,
+  MessageSyncParams,
+  SendLiveMessageInput,
+  TimelineMessage
+} from './types'
+
+const delay = (ms = 200) => new Promise(resolve => setTimeout(resolve, ms))
+
+const messagesStore = structuredClone(MOCK_MESSAGES)
+const conversationsStore: ConversationListItem[] = [...MOCK_CONVERSATIONS]
+let nextSeq = 100
+let nextConvId = 100
+const commentsStore: Record<string, typeof MOCK_COMMENTS[string]> = structuredClone(MOCK_COMMENTS)
+const mockImageUrls: Record<string, string> = {}
+const importBatchesStore: Record<string, ImportBatch> = {}
+const lastImportTextByConversation: Record<string, string> = {}
+
+function withEmbeddedComments(messages: TimelineMessage[]): TimelineMessage[] {
+  return messages.map(m => {
+    const comments = normalizeMessageComments(commentsStore[m.id] ?? m.comments)
+    const commentCount = Math.max(m.annotations.commentCount, comments.length)
+
+    return {
+      ...m,
+      comments,
+      annotations: { ...m.annotations, commentCount }
+    }
+  })
+}
+
+function filterByDate(items: TimelineMessage[], fromDate?: string, toDate?: string) {
+  if (!fromDate && !toDate) return items
+  
+return items.filter(m => {
+    if (fromDate && m.dateKey < fromDate) return false
+    if (toDate && m.dateKey > toDate) return false
+    
+return true
+  })
+}
+
+export const mockChatV1Api: ChatV1Api = {
+  async listConversations() {
+    await delay()
+    
+return [...conversationsStore]
+  },
+
+  async createConversation(input) {
+    await delay()
+    nextConvId += 1
+    const id = `conv-${nextConvId}`
+    const item: ConversationListItem = {
+      id,
+      title: input.title,
+      sourceTimezone: input.sourceTimezone,
+      lastMessage: null,
+      lastMessageAt: null,
+      unreadCount: 0
+    }
+    conversationsStore.unshift(item)
+    messagesStore[id] = []
+    
+return {
+      ...item,
+      participants: [{ id: 'participant-me', displayName: '我', avatarUrl: null }],
+      selfParticipantId: 'participant-me'
+    }
+  },
+
+  async deleteConversation(id) {
+    await delay()
+    const idx = conversationsStore.findIndex(c => c.id === id)
+    if (idx >= 0) conversationsStore.splice(idx, 1)
+    delete messagesStore[id]
+  },
+
+  async getConversation(id) {
+    await delay()
+    const base = conversationsStore.find(c => c.id === id)
+    if (!base) throw new Error('NOT_FOUND')
+    
+return {
+      ...base,
+      participants: [
+        { id: 'participant-peer', displayName: '小王', avatarUrl: null },
+        { id: 'participant-me', displayName: '我', avatarUrl: null }
+      ],
+      selfParticipantId: 'participant-me'
+    }
+  },
+
+  async listMessages(params: ListTimelineMessagesParams) {
+    await delay()
+    const all = [...(messagesStore[params.conversationId] ?? [])].sort(
+      (a, b) => Number(a.timelineSeq) - Number(b.timelineSeq)
+    )
+    let filtered = filterByDate(all, params.fromDate, params.toDate)
+    if (params.action === 'PIN') {
+      filtered = filtered.filter(m => m.annotations.pinned)
+    }
+    if (params.status) {
+      filtered = filtered.filter(m => m.annotations.statuses.includes(params.status!))
+    }
+    const limit = params.limit ?? 50
+    let page: TimelineMessage[]
+    if (params.cursor) {
+      const idx = filtered.findIndex(m => m.id === params.cursor)
+      if (params.direction === 'older' && idx >= 0) {
+        page = filtered.slice(Math.max(0, idx - limit), idx)
+      } else if (params.direction === 'newer' && idx >= 0) {
+        page = filtered.slice(idx + 1, idx + 1 + limit)
+      } else {
+        page = filtered.slice(-limit)
+      }
+    } else {
+      page = filtered.slice(-limit)
+    }
+    const snapshotToken = params.snapshotToken ?? `snap-${params.conversationId}-v1`
+    const hasOlder = page.length > 0 && filtered[0]?.id !== page[0]?.id
+    const hasNewer = page.length > 0 && filtered[filtered.length - 1]?.id !== page[page.length - 1]?.id
+    
+    return {
+      items: withEmbeddedComments(page),
+      pageInfo: {
+        olderCursor: page[0]?.id ?? null,
+        newerCursor: page[page.length - 1]?.id ?? null,
+        hasOlder,
+        hasNewer,
+        snapshotToken
+      },
+      snapshotToken
+    }
+  },
+
+  async getMessageContext(params) {
+    await delay(80)
+    const all = [...(messagesStore[params.conversationId] ?? [])].sort(
+      (a, b) => Number(a.timelineSeq) - Number(b.timelineSeq)
+    )
+    const idx = all.findIndex(m => m.id === params.messageId)
+    if (idx < 0) throw new Error('NOT_FOUND')
+    const before = params.before ?? 20
+    const after = params.after ?? 20
+    const items = all.slice(Math.max(0, idx - before), idx + after + 1)
+
+    return {
+      conversationId: params.conversationId,
+      anchorMessageId: params.messageId,
+      items: withEmbeddedComments(items),
+      pageInfo: {
+        hasOlder: Math.max(0, idx - before) > 0,
+        hasNewer: idx + after < all.length - 1
+      }
+    }
+  },
+
+  async listPinnedMessages(conversationId) {
+    await delay()
+    const all = messagesStore[conversationId] ?? []
+
+    return withEmbeddedComments(
+      all
+        .filter(m => m.annotations.pinned)
+        .sort((a, b) => (b.annotations.pinnedAt ?? '').localeCompare(a.annotations.pinnedAt ?? ''))
+    )
+  },
+
+  async getTimelineDays(conversationId) {
+    await delay()
+    
+return MOCK_TIMELINE_DAYS[conversationId] ?? []
+  },
+
+  async uploadMessageImage(conversationId, file) {
+    await delay(150)
+    const objectKey = `mock-media/${conversationId}/${Date.now()}-${file.name}`
+    const url = URL.createObjectURL(file)
+    mockImageUrls[objectKey] = url
+
+    return { objectKey, assetUrl: url, mimeType: file.type || 'image/jpeg' }
+  },
+
+  async uploadAvatar(file) {
+    await delay(150)
+    const url = URL.createObjectURL(file)
+    const avatarKey = 'images/mock-avatar.jpg'
+
+    return {
+      avatarKey,
+      avatarUrl: url,
+      user: {
+        id: 'mock-user',
+        firstName: 'Mock',
+        lastName: 'User',
+        displayName: 'Mock User',
+        givenName: 'Mock',
+        email: 'mock@example.com',
+        avatarKey,
+        avatarUrl: url
+      }
+    }
+  },
+
+  async sendLiveMessage(input: SendLiveMessageInput) {
+    await delay(120)
+    const list = messagesStore[input.conversationId] ?? []
+    nextSeq += 1
+    const now = Date.now()
+    const d = new Date(now)
+    const imageKeys = input.imageKeys ?? []
+    const imageSegments = imageKeys.map(key => ({
+      type: 'image' as const,
+      raw: `[image:${key}]`,
+      assetUrl: mockImageUrls[key] ?? null,
+      mimeType: 'image/jpeg'
+    }))
+    const textPart = input.body.trim()
+    const textSeg = textPart ? segmentMessageBodyPlainText(textPart) : []
+    const segments = [...textSeg, ...imageSegments]
+    const bodyRaw = segments.map(s => s.raw).join('') || input.body
+    const message: TimelineMessage = {
+      id: `local-${now}`,
+      timelineSeq: String(nextSeq),
+      sender: {
+        participantId: 'participant-me',
+        displayName: '我',
+        avatarUrl: null,
+        isSelf: true
+      },
+      sentAt: d.toISOString(),
+      sentAtLocal: d.toLocaleString('zh-CN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+      }),
+      timePrecision: 'SECOND',
+      dateKey: d.toISOString().slice(0, 10),
+      bodyRaw,
+      segments:
+        segments.length > 0
+          ? segments
+          : [{ type: 'text', raw: input.body, text: input.body }],
+      originType: 'LIVE',
+      orderingWarnings: [],
+      sourceCount: 1,
+      annotations: {
+        pinned: false,
+        pinnedAt: null,
+        liked: false,
+        favorited: false,
+        statuses: [],
+        commentCount: 0
+      }
+    }
+    list.push(message)
+    messagesStore[input.conversationId] = list
+    const conv = MOCK_CONVERSATIONS.find(c => c.id === input.conversationId)
+    if (conv) {
+      conv.lastMessage = input.body
+      conv.lastMessageAt = message.sentAt
+    }
+    
+return message
+  },
+
+  async messageSync(params: MessageSyncParams) {
+    await delay(80)
+    const all = messagesStore[params.conversationId] ?? []
+    const after = Number(params.afterSeq)
+    const items = all
+      .filter(m => Number(m.timelineSeq) > after && m.originType === 'LIVE')
+      .slice(0, params.limit ?? 100)
+      .map(m => ({
+        id: m.id,
+        timelineSeq: m.timelineSeq,
+        participantId: m.sender.participantId,
+        originType: m.originType,
+        bodyRaw: m.bodyRaw,
+        segments: m.segments,
+        sentAt: m.sentAt,
+        sentAtLocal: m.sentAtLocal,
+        timePrecision: m.timePrecision,
+        dateKey: m.dateKey
+      }))
+    const maxSeq = all.reduce((max, m) => Math.max(max, Number(m.timelineSeq)), 0)
+    const lastSeq = items.length ? Number(items[items.length - 1].timelineSeq) : after
+    
+return {
+      conversationId: params.conversationId,
+      items,
+      pageInfo: {
+        nextAfterSeq: String(lastSeq),
+        hasMore: lastSeq < maxSeq,
+        syncHorizonSeq: String(maxSeq)
+      }
+    }
+  },
+
+  async setMessageAction(conversationId, messageId, action: MessageAction) {
+    await delay(50)
+    const msg = findMessage(conversationId, messageId)
+    if (!msg) return
+    if (action === 'PIN') {
+      msg.annotations.pinned = true
+      msg.annotations.pinnedAt = new Date().toISOString()
+    }
+    if (action === 'LIKE') msg.annotations.liked = true
+    if (action === 'FAVORITE') msg.annotations.favorited = true
+  },
+
+  async removeMessageAction(conversationId, messageId, action: MessageAction) {
+    await delay(50)
+    const msg = findMessage(conversationId, messageId)
+    if (!msg) return
+    if (action === 'PIN') {
+      msg.annotations.pinned = false
+      msg.annotations.pinnedAt = null
+    }
+    if (action === 'LIKE') msg.annotations.liked = false
+    if (action === 'FAVORITE') msg.annotations.favorited = false
+  },
+
+  async setMessageStatus(conversationId, messageId, statusCode) {
+    await delay(50)
+    const msg = findMessage(conversationId, messageId)
+    if (!msg) return
+    if (!msg.annotations.statuses.includes(statusCode)) {
+      msg.annotations.statuses.push(statusCode)
+    }
+  },
+
+  async removeMessageStatus(conversationId, messageId, statusCode) {
+    await delay(50)
+    const msg = findMessage(conversationId, messageId)
+    if (!msg) return
+    msg.annotations.statuses = msg.annotations.statuses.filter(s => s !== statusCode)
+  },
+
+  async listMessageStatusDefinitions() {
+    await delay()
+    
+return [...MOCK_STATUS_DEFINITIONS]
+  },
+
+  async getEmojiDictionary(version) {
+    await delay()
+
+    return {
+      version,
+      items: [
+        {
+          emojiKey: 'source-zhuakuang',
+          token: '[抓狂]',
+          label: '抓狂',
+          assetUrl: 'https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f624.svg'
+        },
+        { emojiKey: 'source-weixiao', token: '[微笑]', label: '微笑', assetUrl: null },
+        { emojiKey: 'source-touxiao', token: '[偷笑]', label: '偷笑', assetUrl: null },
+        { emojiKey: 'source-daku', token: '[大哭]', label: '大哭', assetUrl: null },
+        { emojiKey: 'source-touxiao', token: '[Chuckle]', label: '偷笑', assetUrl: null },
+        { emojiKey: 'source-jingya', token: '[惊讶]', label: '惊讶', assetUrl: null },
+        { emojiKey: 'source-ok', token: '[OK]', label: 'OK', assetUrl: null },
+        { emojiKey: 'source-qidao', token: '[祈祷]', label: '祈祷', assetUrl: null },
+        { emojiKey: 'source-qiang', token: '[强]', label: '强', assetUrl: null },
+        { emojiKey: 'source-wulian', token: '[捂脸]', label: '捂脸', assetUrl: null },
+        { emojiKey: 'source-hehe', token: '[嘿哈]', label: '嘿哈', assetUrl: null },
+        { emojiKey: 'source-wulian2', token: '[捂脸哭]', label: '捂脸哭', assetUrl: null }
+      ]
+    }
+  },
+
+  async listMessageComments(_conversationId, messageId, cursor) {
+    await delay()
+    const all = commentsStore[messageId] ?? []
+    const start = cursor ? all.findIndex(c => c.id === cursor) + 1 : 0
+    const items = all.slice(start, start + 50)
+    
+return {
+      items,
+      pageInfo: { hasMore: start + 50 < all.length, nextCursor: items[items.length - 1]?.id }
+    }
+  },
+
+  async createMessageComment(_conversationId, messageId, body, idempotencyKey) {
+    await delay()
+    const comment = {
+      id: `c-${idempotencyKey.slice(0, 8)}`,
+      messageId,
+      authorUserId: 'user-me',
+      authorDisplayName: '我',
+      body,
+      createdAt: new Date().toISOString()
+    }
+    const list = commentsStore[messageId] ?? []
+    list.push(comment)
+    commentsStore[messageId] = list
+    const msg = Object.values(messagesStore).flat().find(m => m.id === messageId)
+    if (msg) msg.annotations.commentCount = list.length
+    
+return comment
+  },
+
+  async deleteMessageComment(_conversationId, messageId, commentId) {
+    await delay()
+    const list = commentsStore[messageId] ?? []
+    commentsStore[messageId] = list.filter(c => c.id !== commentId)
+    const msg = Object.values(messagesStore).flat().find(m => m.id === messageId)
+    if (msg) msg.annotations.commentCount = commentsStore[messageId]?.length ?? 0
+  },
+
+  async getSession() {
+    await delay()
+    const expiresAt = new Date(Date.now() + 3600_000).toISOString()
+    
+return {
+      userId: 'mock-user',
+      issuedAt: new Date().toISOString(),
+      expiresAt,
+      remainingSeconds: 3600,
+      serverTime: new Date().toISOString()
+    } satisfies ChatSession
+  },
+
+  async renewSession() {
+    await delay()
+    const expiresAt = new Date(Date.now() + 3600_000).toISOString()
+
+    return {
+      accessToken: 'mock-renewed-token',
+      tokenType: 'Bearer',
+      issuedAt: new Date().toISOString(),
+      expiresAt,
+      expiresIn: 3600
+    }
+  },
+
+  async listLoginHistory() {
+    await delay()
+    
+return {
+      items: [{ id: 'lh1', createdAt: new Date().toISOString(), ip: '127.0.0.1' }],
+      pageInfo: { hasMore: false }
+    }
+  },
+
+  async listMembers(conversationId) {
+    await delay()
+
+    return [
+      {
+        id: 'mem-1',
+        conversationId,
+        userId: 'mock-user',
+        role: 'OWNER' as const,
+        participantId: 'participant-me',
+        displayName: 'Me',
+        email: 'me@example.com',
+        chatImportName: 'AA',
+        joinedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      }
+    ]
+  },
+
+  async bindMyParticipant(conversationId, participantId) {
+    await delay()
+
+    return {
+      member: {
+        id: 'mem-1',
+        conversationId,
+        userId: 'mock-user',
+        role: 'OWNER' as const,
+        participantId,
+        displayName: 'Me',
+        email: 'me@example.com',
+        chatImportName: 'AA',
+        joinedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      }
+    }
+  },
+
+  async createImportBatch(conversationId, input) {
+    await delay()
+    const text = (input.text ?? '').trim()
+    const duplicate =
+      !input.forceReimport &&
+      text.length > 0 &&
+      lastImportTextByConversation[conversationId] === text
+
+    if (duplicate) {
+      const id = `import-reuse-${Date.now()}`
+      const batch: ImportBatch = {
+        id,
+        batchId: id,
+        conversationId,
+        name: input.name ?? null,
+        status: 'COMMITTING',
+        reusedExistingBatch: true,
+        existingBatchId: 'existing-batch-mock'
+      }
+      importBatchesStore[id] = batch
+
+      return batch
+    }
+
+    if (text.length > 0) {
+      lastImportTextByConversation[conversationId] = text
+    }
+
+    const id = `import-batch-${Date.now()}`
+    const batch: ImportBatch = {
+      id,
+      batchId: id,
+      conversationId,
+      name: input.name ?? null,
+      status: 'READY_FOR_REVIEW',
+      revision: 1
+    }
+    importBatchesStore[id] = batch
+
+    return batch
+  },
+
+  async getImportBatch(batchId) {
+    await delay()
+
+    const stored = importBatchesStore[batchId]
+    if (stored?.status === 'COMMITTING') {
+      const committed: ImportBatch = {
+        ...stored,
+        status: 'COMMITTED',
+        result: stored.reusedExistingBatch
+          ? {
+              successCount: 0,
+              failureCount: 0,
+              skippedDuplicateCount: 2,
+              reusedExistingBatch: true,
+              logStatus: 'SUCCEEDED',
+              logId: 'log-mock-reuse',
+              skippedDuplicates: [
+                {
+                  candidateId: 'cand-1',
+                  sourceSeq: 1,
+                  senderNameRaw: 'AA',
+                  bodyRaw: '…',
+                  existingMessageId: 'msg-existing-1',
+                  matchType: 'EXACT'
+                }
+              ]
+            }
+          : {
+              successCount: 2,
+              failureCount: 0,
+              skippedDuplicateCount: 0,
+              logStatus: 'SUCCEEDED',
+              logId: 'log-mock-confirm'
+            }
+      }
+      importBatchesStore[batchId] = committed
+
+      return committed
+    }
+
+    return (
+      stored ?? {
+        id: batchId,
+        batchId,
+        conversationId: 'mock',
+        status: 'READY_FOR_REVIEW',
+        revision: 1
+      }
+    )
+  },
+
+  async getImportBatchPreview(batchId) {
+    await delay()
+    const batch = importBatchesStore[batchId]
+
+    return {
+      revision: batch?.revision ?? 1,
+      canConfirm: true,
+      summary: { candidateCount: 2, unresolvedErrorCount: 0 },
+      items: []
+    }
+  },
+
+  async reparseImportBatch(batchId) {
+    await delay()
+    const prev = importBatchesStore[batchId]
+    const batch: ImportBatch = {
+      id: batchId,
+      conversationId: prev?.conversationId ?? 'mock',
+      name: prev?.name,
+      status: 'READY_FOR_REVIEW',
+      revision: (prev?.revision ?? 1) + 1
+    }
+    importBatchesStore[batchId] = batch
+
+    return batch
+  },
+
+  async confirmImportBatch(batchId) {
+    await delay()
+    const prev = importBatchesStore[batchId]
+    const batch: ImportBatch = {
+      id: batchId,
+      batchId,
+      conversationId: prev?.conversationId ?? 'mock',
+      name: prev?.name,
+      status: 'COMMITTING',
+      revision: prev?.revision ?? 1
+    }
+    importBatchesStore[batchId] = batch
+
+    return { batchId, status: 'COMMITTING' as const }
+  }
+}
+
+function findMessage(conversationId: string, messageId: string) {
+  return messagesStore[conversationId]?.find(m => m.id === messageId)
+}

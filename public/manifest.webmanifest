@@ -1,0 +1,19 @@
+{
+  "name": "私密聊天",
+  "short_name": "聊天",
+  "description": "安全、私密的即时通讯",
+  "start_url": "/zh/chat",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#7367F0",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/images/logos/logo-aiexpress.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

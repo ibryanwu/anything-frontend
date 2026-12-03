@@ -1,0 +1,1322 @@
+{
+  "source_platform": "wechat",
+  "dictionary_version": "v1",
+  "canonical_count": 144,
+  "alias_count": 160,
+  "entries": [
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[微笑]",
+      "emoji_key": "source-weixiao",
+      "label": "微笑",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[撇嘴]",
+      "emoji_key": "source-piezui",
+      "label": "撇嘴",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[色]",
+      "emoji_key": "source-se",
+      "label": "色",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[发呆]",
+      "emoji_key": "source-fadai",
+      "label": "发呆",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[得意]",
+      "emoji_key": "source-deyi",
+      "label": "得意",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[流泪]",
+      "emoji_key": "source-liulei",
+      "label": "流泪",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[害羞]",
+      "emoji_key": "source-haixiu",
+      "label": "害羞",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[闭嘴]",
+      "emoji_key": "source-bizui",
+      "label": "闭嘴",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[睡]",
+      "emoji_key": "source-shui",
+      "label": "睡",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[大哭]",
+      "emoji_key": "source-daku",
+      "label": "大哭",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[尴尬]",
+      "emoji_key": "source-ganga",
+      "label": "尴尬",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[发怒]",
+      "emoji_key": "source-fanu",
+      "label": "发怒",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[调皮]",
+      "emoji_key": "source-tiaopi",
+      "label": "调皮",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[呲牙]",
+      "emoji_key": "source-ciya",
+      "label": "呲牙",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[惊讶]",
+      "emoji_key": "source-jingya",
+      "label": "惊讶",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[难过]",
+      "emoji_key": "source-nanguo",
+      "label": "难过",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[囧]",
+      "emoji_key": "source-jiong",
+      "label": "囧",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[抓狂]",
+      "emoji_key": "source-zhuakuang",
+      "label": "抓狂",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[吐]",
+      "emoji_key": "source-tu",
+      "label": "吐",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[偷笑]",
+      "emoji_key": "source-touxiao",
+      "label": "偷笑",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[愉快]",
+      "emoji_key": "source-yukuai",
+      "label": "愉快",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[白眼]",
+      "emoji_key": "source-baiyan",
+      "label": "白眼",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[傲慢]",
+      "emoji_key": "source-aoman",
+      "label": "傲慢",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[困]",
+      "emoji_key": "source-kun",
+      "label": "困",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[惊恐]",
+      "emoji_key": "source-jingkong",
+      "label": "惊恐",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[憨笑]",
+      "emoji_key": "source-hanxiao",
+      "label": "憨笑",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[悠闲]",
+      "emoji_key": "source-youxian",
+      "label": "悠闲",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[咒骂]",
+      "emoji_key": "source-zhouma",
+      "label": "咒骂",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[疑问]",
+      "emoji_key": "source-yiwen",
+      "label": "疑问",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[嘘]",
+      "emoji_key": "source-xu",
+      "label": "嘘",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[晕]",
+      "emoji_key": "source-yun",
+      "label": "晕",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[衰]",
+      "emoji_key": "source-shuai",
+      "label": "衰",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[骷髅]",
+      "emoji_key": "source-kulou",
+      "label": "骷髅",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[敲打]",
+      "emoji_key": "source-qiaoda",
+      "label": "敲打",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[再见]",
+      "emoji_key": "source-zaijian",
+      "label": "再见",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[擦汗]",
+      "emoji_key": "source-cahan",
+      "label": "擦汗",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[抠鼻]",
+      "emoji_key": "source-koubi",
+      "label": "抠鼻",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[鼓掌]",
+      "emoji_key": "source-guzhang",
+      "label": "鼓掌",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[坏笑]",
+      "emoji_key": "source-huaixiao",
+      "label": "坏笑",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[左哼哼]",
+      "emoji_key": "source-zuohengheng",
+      "label": "左哼哼",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[右哼哼]",
+      "emoji_key": "source-youhengheng",
+      "label": "右哼哼",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[鄙视]",
+      "emoji_key": "source-bishi",
+      "label": "鄙视",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[委屈]",
+      "emoji_key": "source-weiqu",
+      "label": "委屈",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[快哭了]",
+      "emoji_key": "source-kuaikule",
+      "label": "快哭了",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[阴险]",
+      "emoji_key": "source-yinxian",
+      "label": "阴险",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[亲亲]",
+      "emoji_key": "source-qinqin",
+      "label": "亲亲",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[可怜]",
+      "emoji_key": "source-kelian",
+      "label": "可怜",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[生病]",
+      "emoji_key": "source-shengbing",
+      "label": "生病",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[脸红]",
+      "emoji_key": "source-lianhong",
+      "label": "脸红",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[破涕为笑]",
+      "emoji_key": "source-potiweixiao",
+      "label": "破涕为笑",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[恐惧]",
+      "emoji_key": "source-kongju",
+      "label": "恐惧",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[失望]",
+      "emoji_key": "source-shiwang",
+      "label": "失望",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[无语]",
+      "emoji_key": "source-wuyu",
+      "label": "无语",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[嘿哈]",
+      "emoji_key": "source-heiha",
+      "label": "嘿哈",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[捂脸]",
+      "emoji_key": "source-wulian",
+      "label": "捂脸",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[奸笑]",
+      "emoji_key": "source-jianxiao",
+      "label": "奸笑",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[机智]",
+      "emoji_key": "source-jizhi",
+      "label": "机智",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[皱眉]",
+      "emoji_key": "source-zhoumei",
+      "label": "皱眉",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[耶]",
+      "emoji_key": "source-ye",
+      "label": "耶",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[吃瓜]",
+      "emoji_key": "source-chigua",
+      "label": "吃瓜",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[加油]",
+      "emoji_key": "source-jiayou",
+      "label": "加油",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[汗]",
+      "emoji_key": "source-han",
+      "label": "汗",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[天啊]",
+      "emoji_key": "source-tiana",
+      "label": "天啊",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[Emm]",
+      "emoji_key": "source-emm",
+      "label": "Emm",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[社会社会]",
+      "emoji_key": "source-shehuishehui",
+      "label": "社会社会",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[旺柴]",
+      "emoji_key": "source-wangchai",
+      "label": "旺柴",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[好的]",
+      "emoji_key": "source-haode",
+      "label": "好的",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[打脸]",
+      "emoji_key": "source-dalian",
+      "label": "打脸",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[哇]",
+      "emoji_key": "source-wa",
+      "label": "哇",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[翻白眼]",
+      "emoji_key": "source-fanbaiyan",
+      "label": "翻白眼",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[666]",
+      "emoji_key": "source-666",
+      "label": "666",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[让我看看]",
+      "emoji_key": "source-rangwokankan",
+      "label": "让我看看",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[叹气]",
+      "emoji_key": "source-tanqi",
+      "label": "叹气",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[苦涩]",
+      "emoji_key": "source-kuse",
+      "label": "苦涩",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[裂开]",
+      "emoji_key": "source-liekai",
+      "label": "裂开",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[嘴唇]",
+      "emoji_key": "source-zuichun",
+      "label": "嘴唇",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[爱心]",
+      "emoji_key": "source-aixin",
+      "label": "爱心",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[心碎]",
+      "emoji_key": "source-xinsui",
+      "label": "心碎",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[拥抱]",
+      "emoji_key": "source-yongbao",
+      "label": "拥抱",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[强]",
+      "emoji_key": "source-qiang",
+      "label": "强",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[弱]",
+      "emoji_key": "source-ruo",
+      "label": "弱",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[握手]",
+      "emoji_key": "source-woshou",
+      "label": "握手",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[胜利]",
+      "emoji_key": "source-shengli",
+      "label": "胜利",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[抱拳]",
+      "emoji_key": "source-baoquan",
+      "label": "抱拳",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[勾引]",
+      "emoji_key": "source-gouyin",
+      "label": "勾引",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[拳头]",
+      "emoji_key": "source-quantou",
+      "label": "拳头",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[OK]",
+      "emoji_key": "source-ok",
+      "label": "OK",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[合十]",
+      "emoji_key": "source-heshi",
+      "label": "合十",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[啤酒]",
+      "emoji_key": "source-pijiu",
+      "label": "啤酒",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[咖啡]",
+      "emoji_key": "source-kafei",
+      "label": "咖啡",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[蛋糕]",
+      "emoji_key": "source-dangao",
+      "label": "蛋糕",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[玫瑰]",
+      "emoji_key": "source-meigui",
+      "label": "玫瑰",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[凋谢]",
+      "emoji_key": "source-diaoxie",
+      "label": "凋谢",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[菜刀]",
+      "emoji_key": "source-caidao",
+      "label": "菜刀",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[炸弹]",
+      "emoji_key": "source-zhadan",
+      "label": "炸弹",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[便便]",
+      "emoji_key": "source-bianbian",
+      "label": "便便",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[月亮]",
+      "emoji_key": "source-yueliang",
+      "label": "月亮",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[太阳]",
+      "emoji_key": "source-taiyang",
+      "label": "太阳",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[庆祝]",
+      "emoji_key": "source-qingzhu",
+      "label": "庆祝",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[礼物]",
+      "emoji_key": "source-liwu",
+      "label": "礼物",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[红包]",
+      "emoji_key": "source-hongbao",
+      "label": "红包",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[發]",
+      "emoji_key": "source-fa",
+      "label": "發",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[福]",
+      "emoji_key": "source-fu",
+      "label": "福",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[烟花]",
+      "emoji_key": "source-yanhua",
+      "label": "烟花",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[爆竹]",
+      "emoji_key": "source-baozhu",
+      "label": "爆竹",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[猪头]",
+      "emoji_key": "source-zhutou",
+      "label": "猪头",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[跳跳]",
+      "emoji_key": "source-tiaotiao",
+      "label": "跳跳",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[发抖]",
+      "emoji_key": "source-fadou",
+      "label": "发抖",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[转圈]",
+      "emoji_key": "source-zhuanquan",
+      "label": "转圈",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[加油加油]",
+      "emoji_key": "source-jiayoujiayou",
+      "label": "加油加油",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[酷]",
+      "emoji_key": "source-ku",
+      "label": "酷",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[饥饿]",
+      "emoji_key": "source-jie",
+      "label": "饥饿",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[流汗]",
+      "emoji_key": "source-liuhan",
+      "label": "流汗",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[奋斗]",
+      "emoji_key": "source-fendou",
+      "label": "奋斗",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[折磨]",
+      "emoji_key": "source-zhemo",
+      "label": "折磨",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[糗大了]",
+      "emoji_key": "source-qiudale",
+      "label": "糗大了",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[哈欠]",
+      "emoji_key": "source-haqian",
+      "label": "哈欠",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[吓]",
+      "emoji_key": "source-xia",
+      "label": "吓",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[西瓜]",
+      "emoji_key": "source-xigua",
+      "label": "西瓜",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[篮球]",
+      "emoji_key": "source-lanqiu",
+      "label": "篮球",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[乒乓]",
+      "emoji_key": "source-pingpang",
+      "label": "乒乓",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[饭]",
+      "emoji_key": "source-fan",
+      "label": "饭",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[闪电]",
+      "emoji_key": "source-shandian",
+      "label": "闪电",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[刀]",
+      "emoji_key": "source-dao",
+      "label": "刀",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[足球]",
+      "emoji_key": "source-zuqiu",
+      "label": "足球",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[瓢虫]",
+      "emoji_key": "source-piaochong",
+      "label": "瓢虫",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[差劲]",
+      "emoji_key": "source-chajin",
+      "label": "差劲",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[爱你]",
+      "emoji_key": "source-aini",
+      "label": "爱你",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[NO]",
+      "emoji_key": "source-no",
+      "label": "NO",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[爱情]",
+      "emoji_key": "source-aiqing",
+      "label": "爱情",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[飞吻]",
+      "emoji_key": "source-feiwen",
+      "label": "飞吻",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[怄火]",
+      "emoji_key": "source-ouhuo",
+      "label": "怄火",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[磕头]",
+      "emoji_key": "source-ketou",
+      "label": "磕头",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[回头]",
+      "emoji_key": "source-huitou",
+      "label": "回头",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[跳绳]",
+      "emoji_key": "source-tiaosheng",
+      "label": "跳绳",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[投降]",
+      "emoji_key": "source-touxiang",
+      "label": "投降",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[激动]",
+      "emoji_key": "source-jidong",
+      "label": "激动",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[乱舞]",
+      "emoji_key": "source-luanwu",
+      "label": "乱舞",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[献吻]",
+      "emoji_key": "source-xianwen",
+      "label": "献吻",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[左太极]",
+      "emoji_key": "source-zuotaiji",
+      "label": "左太极",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[右太极]",
+      "emoji_key": "source-youtaiji",
+      "label": "右太极",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[茶]",
+      "emoji_key": "source-cha",
+      "label": "茶",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[蜡烛]",
+      "emoji_key": "source-lazhu",
+      "label": "蜡烛",
+      "asset_key": null
+    },
+    {
+      "source_platform": "wechat",
+      "dictionary_version": "v1",
+      "token": "[鸡]",
+      "emoji_key": "source-ji",
+      "label": "鸡",
+      "asset_key": null
+    }
+  ],
+  "aliases": {
+    "[Smile]": "[微笑]",
+    "[Grimace]": "[撇嘴]",
+    "[Drool]": "[色]",
+    "[Scowl]": "[发呆]",
+    "[CoolGuy]": "[得意]",
+    "[Sob]": "[流泪]",
+    "[Shy]": "[害羞]",
+    "[Silent]": "[闭嘴]",
+    "[Sleep]": "[睡]",
+    "[Cry]": "[大哭]",
+    "[Awkward]": "[尴尬]",
+    "[Angry]": "[发怒]",
+    "[Tongue]": "[调皮]",
+    "[Grin]": "[呲牙]",
+    "[Surprise]": "[惊讶]",
+    "[Frown]": "[难过]",
+    "[Blush]": "[囧]",
+    "[Scream]": "[抓狂]",
+    "[Puke]": "[吐]",
+    "[Chuckle]": "[偷笑]",
+    "[Joyful]": "[愉快]",
+    "[Slight]": "[白眼]",
+    "[Smug]": "[傲慢]",
+    "[Drowsy]": "[困]",
+    "[Panic]": "[惊恐]",
+    "[大笑]": "[憨笑]",
+    "[Laugh]": "[憨笑]",
+    "[Commando]": "[悠闲]",
+    "[Scold]": "[咒骂]",
+    "[Shocked]": "[疑问]",
+    "[Shhh]": "[嘘]",
+    "[Dizzy]": "[晕]",
+    "[Toasted]": "[衰]",
+    "[Skull]": "[骷髅]",
+    "[Hammer]": "[敲打]",
+    "[Bye]": "[再见]",
+    "[Speechless]": "[擦汗]",
+    "[NosePick]": "[抠鼻]",
+    "[Clap]": "[鼓掌]",
+    "[Trick]": "[坏笑]",
+    "[Bah！L]": "[左哼哼]",
+    "[Bah!L]": "[左哼哼]",
+    "[Bah！R]": "[右哼哼]",
+    "[Bah!R]": "[右哼哼]",
+    "[Pooh-pooh]": "[鄙视]",
+    "[Shrunken]": "[委屈]",
+    "[TearingUp]": "[快哭了]",
+    "[Sly]": "[阴险]",
+    "[Kiss]": "[亲亲]",
+    "[Whimper]": "[可怜]",
+    "[Sick]": "[生病]",
+    "[Flushed]": "[脸红]",
+    "[Lol]": "[破涕为笑]",
+    "[Terror]": "[恐惧]",
+    "[LetDown]": "[失望]",
+    "[Duh]": "[无语]",
+    "[Hey]": "[嘿哈]",
+    "[Facepalm]": "[捂脸]",
+    "[Smirk]": "[奸笑]",
+    "[Smart]": "[机智]",
+    "[Concerned]": "[皱眉]",
+    "[Yeah!]": "[耶]",
+    "[Onlooker]": "[吃瓜]",
+    "[GoForIt]": "[加油]",
+    "[Sweats]": "[汗]",
+    "[OMG]": "[天啊]",
+    "[Respect]": "[社会社会]",
+    "[Doge]": "[旺柴]",
+    "[NoProb]": "[好的]",
+    "[MyBad]": "[打脸]",
+    "[Wow]": "[哇]",
+    "[Boring]": "[翻白眼]",
+    "[Awesome]": "[666]",
+    "[LetMeSee]": "[让我看看]",
+    "[Sigh]": "[叹气]",
+    "[Hurt]": "[苦涩]",
+    "[Broken]": "[裂开]",
+    "[Lips]": "[嘴唇]",
+    "[Heart]": "[爱心]",
+    "[BrokenHeart]": "[心碎]",
+    "[Hug]": "[拥抱]",
+    "[ThumbsUp]": "[强]",
+    "[ThumbsDown]": "[弱]",
+    "[Shake]": "[握手]",
+    "[Peace]": "[胜利]",
+    "[Salute]": "[抱拳]",
+    "[Beckon]": "[勾引]",
+    "[Fist]": "[拳头]",
+    "[Worship]": "[合十]",
+    "[Beer]": "[啤酒]",
+    "[Coffee]": "[咖啡]",
+    "[Cake]": "[蛋糕]",
+    "[Rose]": "[玫瑰]",
+    "[Wilt]": "[凋谢]",
+    "[Cleaver]": "[菜刀]",
+    "[Bomb]": "[炸弹]",
+    "[Poop]": "[便便]",
+    "[Moon]": "[月亮]",
+    "[Sun]": "[太阳]",
+    "[Party]": "[庆祝]",
+    "[gift]": "[礼物]",
+    "[Packet]": "[红包]",
+    "[Rich]": "[發]",
+    "[Blessing]": "[福]",
+    "[Fireworks]": "[烟花]",
+    "[Firecracker]": "[爆竹]",
+    "[Pig]": "[猪头]",
+    "[Waddle]": "[跳跳]",
+    "[Tremble]": "[发抖]",
+    "[Twirl]": "[转圈]",
+    "[KeepFighting]": "[加油加油]",
+    "[Ruthless]": "[酷]",
+    "[Hungry]": "[饥饿]",
+    "[Sweat]": "[流汗]",
+    "[Determined]": "[奋斗]",
+    "[Tormented]": "[折磨]",
+    "[Shame]": "[糗大了]",
+    "[Yawn]": "[哈欠]",
+    "[Wrath]": "[吓]",
+    "[Watermelon]": "[西瓜]",
+    "[Basketball]": "[篮球]",
+    "[PingPong]": "[乒乓]",
+    "[Rice]": "[饭]",
+    "[Lightning]": "[闪电]",
+    "[Dagger]": "[刀]",
+    "[Soccer]": "[足球]",
+    "[Ladybug]": "[瓢虫]",
+    "[Pinky]": "[差劲]",
+    "[RockOn]": "[爱你]",
+    "[Nuh-uh]": "[NO]",
+    "[InLove]": "[爱情]",
+    "[Blowkiss]": "[飞吻]",
+    "[Aaagh!]": "[怄火]",
+    "[Kotow]": "[磕头]",
+    "[Dramatic]": "[回头]",
+    "[JumpRope]": "[跳绳]",
+    "[Surrender]": "[投降]",
+    "[Hooray]": "[激动]",
+    "[Meditate]": "[乱舞]",
+    "[Smooch]": "[献吻]",
+    "[TaiChi L]": "[左太极]",
+    "[TaiChi R]": "[右太极]",
+    "[Fight]": "[抱拳]",
+    "[Wave]": "[再见]",
+    "[BahL]": "[左哼哼]",
+    "[BahR]": "[右哼哼]",
+    "[PoohPooh]": "[鄙视]",
+    "[Gift]": "[礼物]",
+    "[Nuhuh]": "[NO]",
+    "[Aaagh]": "[怄火]",
+    "[TaiChiL]": "[左太极]",
+    "[TaiChiR]": "[右太极]",
+    "[Moue]": "[皱眉]",
+    "[Yeah]": "[耶]",
+    "[Tea]": "[茶]",
+    "[Candle]": "[蜡烛]",
+    "[Chick]": "[鸡]",
+    "[冷汗]": "[囧]",
+    "[疯了]": "[折磨]",
+    "[发]": "[發]"
+  }
+}

@@ -1,0 +1,455 @@
+/** §6.2 Timeline message DTO (camelCase) */
+
+export type TimePrecision = 'MINUTE' | 'SECOND'
+
+export type MessageOriginType = 'IMPORT' | 'LIVE'
+
+export type MessageAction = 'PIN' | 'LIKE' | 'FAVORITE'
+
+export type BuiltinStatusCode = 'IMPORTANT' | 'WARNING' | 'QUESTION' | 'TODO'
+
+export type MessageSegment =
+  | { type: 'text'; raw: string; text: string }
+  | {
+      type: 'emoji'
+      raw: string
+      emojiKey?: string
+      label?: string
+      assetUrl?: string | null
+      assetKey?: string | null
+    }
+  | { type: 'image'; raw: string; assetUrl?: string | null; mimeType?: string }
+  | { type: string; raw: string; text?: string; label?: string; assetUrl?: string | null }
+
+export type MessageAnnotations = {
+  pinned: boolean
+  pinnedAt: string | null
+  liked: boolean
+  favorited: boolean
+  statuses: string[]
+  commentCount: number
+}
+
+export type MessageSender = {
+  participantId: string
+  displayName: string
+  /** App user first name when participant is bound to a member (for avatar initial). */
+  givenName?: string | null
+  avatarUrl?: string | null
+  isSelf: boolean
+}
+
+export type TimelineMessage = {
+  id: string
+  timelineSeq: string
+  sender: MessageSender
+  sentAt: string
+  sentAtLocal: string
+  timePrecision: TimePrecision
+  dateKey: string
+  bodyRaw: string
+  segments: MessageSegment[]
+  emojiDictionaryVersion?: string
+  orderingWarnings?: string[]
+  sourceCount?: number
+  originType: MessageOriginType
+  annotations: MessageAnnotations
+  /** Embedded from timeline hydrate — prefer over a separate comments request when present. */
+  comments?: MessageComment[]
+  /** Client-only optimistic send */
+  _clientPending?: boolean
+  _clientFailed?: boolean
+}
+
+export type TimelinePageInfo = {
+  olderCursor?: string | null
+  newerCursor?: string | null
+  hasOlder?: boolean
+  hasNewer?: boolean
+  snapshotToken?: string | null
+}
+
+export type ListTimelineMessagesParams = {
+  conversationId: string
+  limit?: number
+  direction?: 'older' | 'newer'
+  cursor?: string
+  snapshotToken?: string | null
+  fromDate?: string
+  toDate?: string
+  displayTimezone?: string
+  participantId?: string
+  action?: MessageAction
+  status?: string
+}
+
+export type TimelineMessagesPage = {
+  items: TimelineMessage[]
+  pageInfo: TimelinePageInfo
+  snapshotToken?: string | null
+}
+
+export type MessageContextParams = {
+  conversationId: string
+  messageId: string
+  displayTimezone?: string
+  before?: number
+  after?: number
+  snapshotToken?: string | null
+}
+
+export type MessageContextPage = {
+  conversationId: string
+  anchorMessageId: string
+  items: TimelineMessage[]
+  pageInfo: TimelinePageInfo
+  snapshotToken?: string | null
+}
+
+export type TimelineDay = {
+  dateKey: string
+  messageCount?: number
+}
+
+export type MessageSyncParams = {
+  conversationId: string
+  afterSeq: string
+  limit?: number
+}
+
+export type MessageSyncItem = {
+  id: string
+  timelineSeq: string
+  participantId: string
+  originType: MessageOriginType
+  bodyRaw: string
+  segments: MessageSegment[]
+  sentAt: string
+  sentAtLocal: string
+  timePrecision: TimePrecision
+  dateKey: string
+}
+
+export type MessageSyncPage = {
+  conversationId: string
+  items: MessageSyncItem[]
+  pageInfo: {
+    nextAfterSeq: string
+    hasMore: boolean
+    syncHorizonSeq: string
+  }
+}
+
+export type SendLiveMessageInput = {
+  conversationId: string
+  body: string
+  imageKeys?: string[]
+  clientMessageId?: string
+  idempotencyKey: string
+}
+
+export type ChatMessageImageUpload = {
+  objectKey: string
+  assetUrl: string | null
+  mimeType: string
+}
+
+/** Chat v1 profile snapshot returned after avatar upload (no dedicated GET /me). */
+export type ChatMeProfile = {
+  id: string
+  firstName: string | null
+  lastName: string | null
+  displayName: string
+  givenName: string | null
+  email: string
+  avatarKey: string
+  avatarUrl: string | null
+}
+
+export type ChatAvatarUpload = {
+  avatarKey: string
+  avatarUrl: string | null
+  user: ChatMeProfile
+}
+
+export type ConversationListItem = {
+  id: string
+  title: string
+  avatarUrl?: string | null
+  lastMessage?: string | null
+  lastMessageAt?: string | null
+  unreadCount?: number
+  sourceTimezone?: string
+  sourcePlatform?: string
+  messageCount?: number
+}
+
+export type ConversationParticipant = {
+  id: string
+  displayName: string
+  givenName?: string | null
+  avatarUrl?: string | null
+  isSelf?: boolean | null
+}
+
+export type ConversationDetail = ConversationListItem & {
+  participants?: ConversationParticipant[]
+  selfParticipantId?: string | null
+}
+
+export type CreateConversationInput = {
+  title: string
+  sourceTimezone: string
+  sourcePlatform?: string
+  /** Default true: all active users join as members with bound participants. */
+  bootstrapAllUsers?: boolean
+}
+
+export type ConversationMember = {
+  id: string
+  conversationId: string
+  userId: string
+  role: 'OWNER' | 'MEMBER'
+  participantId: string | null
+  displayName?: string | null
+  email?: string | null
+  /** Matches paste sender lines during import (users.chat_import_name). */
+  chatImportName?: string | null
+  joinedAt: string
+  updatedAt: string
+}
+
+export type ImportBatchStatus =
+  | 'CREATED'
+  | 'UPLOADED'
+  | 'PARSING'
+  | 'READY_FOR_REVIEW'
+  | 'COMMITTING'
+  | 'COMMITTED'
+  | 'FAILED'
+  | 'CANCELLED'
+
+export type CreateImportBatchInput = {
+  name?: string
+  inputType: 'TEXT' | 'FILE'
+  text?: string
+  parserProfile?: string
+  sourceTimezone?: string
+  fileName?: string
+  declaredSizeBytes?: number
+  /** Re-parse and import even when body SHA matches a committed batch. */
+  forceReimport?: boolean
+}
+
+export type ImportSkippedDuplicate = {
+  candidateId: string
+  sourceSeq?: number
+  sourceLineStart?: number
+  sourceLineEnd?: number
+  senderNameRaw?: string
+  bodyRaw?: string
+  existingMessageId?: string
+  matchType?: string
+}
+
+export type ImportBatchResult = {
+  successCount: number
+  failureCount: number
+  skippedDuplicateCount: number
+  skippedDuplicates?: ImportSkippedDuplicate[]
+  reusedExistingBatch?: boolean
+  logStatus?: 'PENDING' | 'SUCCEEDED' | 'FAILED'
+  logId?: string
+}
+
+export type ImportBatch = {
+  id: string
+  /** Same as `id` on create/confirm responses. */
+  batchId?: string
+  conversationId: string
+  name?: string | null
+  status: ImportBatchStatus
+  revision?: number
+  publicErrorCode?: string | null
+  retryable?: boolean
+  pollUrl?: string | null
+  reusedExistingBatch?: boolean
+  existingBatchId?: string | null
+  result?: ImportBatchResult | null
+}
+
+export type ImportPreviewIssue = {
+  code: string
+  message?: string
+  senderAliasKey?: string
+}
+
+export type ImportPreviewCandidate = {
+  id?: string
+  issues?: ImportPreviewIssue[]
+}
+
+export type ImportBatchPreview = {
+  revision: number
+  canConfirm: boolean
+  summary?: {
+    candidateCount?: number
+    unresolvedErrorCount?: number
+    unresolvedWarningCount?: number
+    suspectedDuplicateCount?: number
+  }
+  issues?: ImportPreviewIssue[]
+  items?: ImportPreviewCandidate[]
+  pageInfo?: { nextCursor?: string | null; hasMore?: boolean }
+}
+
+export type ConfirmImportBatchResult = {
+  batchId: string
+  status: ImportBatchStatus
+  pollUrl?: string | null
+}
+
+export type EmojiDictionaryEntry = {
+  emojiKey: string
+  token?: string | null
+  label?: string | null
+  assetUrl?: string | null
+  assetKey?: string | null
+}
+
+export type EmojiDictionary = {
+  version: string
+  items: EmojiDictionaryEntry[]
+}
+
+export type MessageStatusDefinition = {
+  code: string
+  label: string
+  tone?: string
+  sortOrder?: number
+}
+
+export type MessageComment = {
+  id: string
+  messageId: string
+  authorUserId: string
+  authorDisplayName: string
+  /** Present when API returns nested author (list + timeline embed). */
+  author?: {
+    userId: string
+    displayName: string
+    isMe?: boolean
+  }
+  body: string
+  createdAt: string
+}
+
+export type CommentsPage = {
+  items: MessageComment[]
+  pageInfo: { nextCursor?: string | null; hasMore: boolean }
+}
+
+export type ChatSession = {
+  userId: string
+  issuedAt: string
+  expiresAt: string
+  remainingSeconds: number
+  serverTime: string
+}
+
+export type ChatSessionRenewResult = {
+  accessToken: string
+  tokenType: string
+  issuedAt: string
+  expiresAt: string
+  expiresIn: number
+}
+
+export type LoginHistoryItem = {
+  id: string
+  createdAt: string
+  ip?: string
+  userAgent?: string
+}
+
+export type ChatV1ApiError = {
+  code: string
+  message: string
+  details?: Record<string, unknown>
+}
+
+/** @deprecated use ConversationListItem */
+export type Conversation = ConversationListItem
+
+/** @deprecated use TimelineMessage */
+export type ChatMessage = TimelineMessage
+
+export type ChatV1Api = {
+  listConversations: () => Promise<ConversationListItem[]>
+  createConversation: (input: CreateConversationInput) => Promise<ConversationDetail>
+  deleteConversation: (id: string) => Promise<void>
+  getConversation: (id: string) => Promise<ConversationDetail>
+  listMessages: (params: ListTimelineMessagesParams) => Promise<TimelineMessagesPage>
+  getMessageContext: (params: MessageContextParams) => Promise<MessageContextPage>
+  listPinnedMessages: (conversationId: string, displayTimezone?: string) => Promise<TimelineMessage[]>
+  getTimelineDays: (conversationId: string, displayTimezone?: string) => Promise<TimelineDay[]>
+  sendLiveMessage: (input: SendLiveMessageInput) => Promise<TimelineMessage>
+  uploadMessageImage: (conversationId: string, file: File) => Promise<ChatMessageImageUpload>
+  uploadAvatar: (file: File) => Promise<ChatAvatarUpload>
+  messageSync: (params: MessageSyncParams) => Promise<MessageSyncPage>
+  setMessageAction: (conversationId: string, messageId: string, action: MessageAction) => Promise<void>
+  removeMessageAction: (conversationId: string, messageId: string, action: MessageAction) => Promise<void>
+  setMessageStatus: (conversationId: string, messageId: string, statusCode: string) => Promise<void>
+  removeMessageStatus: (conversationId: string, messageId: string, statusCode: string) => Promise<void>
+  listMessageStatusDefinitions: () => Promise<MessageStatusDefinition[]>
+  getEmojiDictionary: (version: string, sourcePlatform?: string) => Promise<EmojiDictionary>
+  listMessageComments: (
+    conversationId: string,
+    messageId: string,
+    cursor?: string
+  ) => Promise<CommentsPage>
+  createMessageComment: (
+    conversationId: string,
+    messageId: string,
+    body: string,
+    idempotencyKey: string
+  ) => Promise<MessageComment>
+  deleteMessageComment: (conversationId: string, messageId: string, commentId: string) => Promise<void>
+  getSession: () => Promise<ChatSession>
+  renewSession: () => Promise<ChatSessionRenewResult>
+  listLoginHistory: (limit?: number, cursor?: string) => Promise<{ items: LoginHistoryItem[]; pageInfo: { hasMore: boolean; nextCursor?: string } }>
+  listMembers: (conversationId: string) => Promise<ConversationMember[]>
+  bindMyParticipant: (conversationId: string, participantId: string) => Promise<{ member: ConversationMember }>
+  createImportBatch: (
+    conversationId: string,
+    input: CreateImportBatchInput,
+    idempotencyKey: string
+  ) => Promise<ImportBatch>
+  getImportBatch: (batchId: string) => Promise<ImportBatch>
+  getImportBatchPreview: (batchId: string, limit?: number) => Promise<ImportBatchPreview>
+  reparseImportBatch: (batchId: string) => Promise<ImportBatch>
+  confirmImportBatch: (
+    batchId: string,
+    expectedRevision: number,
+    idempotencyKey: string
+  ) => Promise<ConfirmImportBatchResult>
+}
+
+export type ChatSocketHandlers = {
+  /** Raw sync-shaped payload from WS; enrich in the hook. */
+  onSyncItem?: (item: MessageSyncItem, memberParticipantId: string | null) => void
+  onTimelineUpdated?: (conversationId: string, upToSeq: string) => void
+  onConnectionChange?: (connected: boolean) => void
+  memberParticipantId?: (conversationId: string, participantId: string) => void
+}
+
+export type ChatSocket = {
+  connect: (handlers: ChatSocketHandlers) => void
+  disconnect: () => void
+  /** Re-handshake with latest chat token (after session refresh). */
+  reconnect: () => void
+  joinConversation: (
+    conversationId: string
+  ) => Promise<{ memberParticipantId: string | null }>
+  leaveConversation: (conversationId: string) => void
+}

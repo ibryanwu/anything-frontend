@@ -1,0 +1,287 @@
+import {
+  chatV1Delete,
+  chatV1Get,
+  chatV1Patch,
+  chatV1Post,
+  chatV1PostForm,
+  chatV1Put,
+  createIdempotencyKey,
+  withIdempotencyKey
+} from './v1-client'
+import type {
+  ChatSession,
+  ChatV1Api,
+  CommentsPage,
+  ConfirmImportBatchResult,
+  ConversationDetail,
+  ConversationListItem,
+  ConversationMember,
+  CreateImportBatchInput,
+  EmojiDictionary,
+  ImportBatch,
+  ImportBatchPreview,
+  ListTimelineMessagesParams,
+  MessageComment,
+  MessageStatusDefinition,
+  MessageSyncParams,
+  MessageSyncPage,
+  TimelineDay,
+  TimelineMessage,
+  TimelineMessagesPage,
+  MessageContextParams,
+  MessageContextPage
+} from './types'
+import { getDisplayTimezone } from '@/lib/chat/display-timezone'
+import { normalizeMessageComment, normalizeMessageComments } from '@/lib/chat/normalize-message-comment'
+
+function paginatedItems<T>(payload: { items: T[]; pageInfo?: unknown } & Record<string, unknown>): {
+  items: T[]
+  pageInfo: Record<string, unknown>
+} {
+  if ('items' in payload && Array.isArray(payload.items)) {
+    return { items: payload.items, pageInfo: (payload.pageInfo as Record<string, unknown>) ?? {} }
+  }
+  
+return { items: payload as unknown as T[], pageInfo: {} }
+}
+
+export const chatV1HttpApi: ChatV1Api = {
+  async listConversations() {
+    const data = await chatV1Get<ConversationListItem[] | { items: ConversationListItem[] }>('/conversations')
+    
+return Array.isArray(data) ? data : data.items
+  },
+
+  async createConversation(input) {
+    return chatV1Post<ConversationDetail>('/conversations', input)
+  },
+
+  async deleteConversation(id) {
+    await chatV1Delete(`/conversations/${id}`)
+  },
+
+  async getConversation(id) {
+    return chatV1Get<ConversationDetail>(`/conversations/${id}`)
+  },
+
+  async listMessages(params: ListTimelineMessagesParams) {
+    const { conversationId, ...query } = params
+    const data = await chatV1Get<TimelineMessagesPage | TimelineMessagesPage['items']>(
+      `/conversations/${conversationId}/messages`,
+      { params: query }
+    )
+    const withComments = (items: TimelineMessage[]) =>
+      items.map(m => ({
+        ...m,
+        comments: normalizeMessageComments(m.comments)
+      }))
+
+    if (Array.isArray(data)) {
+      return { items: withComments(data), pageInfo: {} }
+    }
+    if ('items' in data) {
+      return { ...data, items: withComments(data.items) }
+    }
+    const { items, pageInfo } = paginatedItems(data as { items: TimelineMessagesPage['items'] })
+
+    return {
+      items: withComments(items),
+      pageInfo: pageInfo as TimelineMessagesPage['pageInfo']
+    }
+  },
+
+  async getMessageContext(params: MessageContextParams) {
+    const { conversationId, messageId, ...query } = params
+    const data = await chatV1Get<MessageContextPage>(
+      `/conversations/${conversationId}/messages/${messageId}/context`,
+      { params: query }
+    )
+
+    return {
+      ...data,
+      items: data.items.map(m => ({
+        ...m,
+        comments: normalizeMessageComments(m.comments)
+      }))
+    }
+  },
+
+  async listPinnedMessages(conversationId, displayTimezone) {
+    const tz = displayTimezone ?? getDisplayTimezone()
+    const data = await chatV1Get<TimelineMessage[] | { items: TimelineMessage[] }>(
+      `/conversations/${conversationId}/pinned-messages`,
+      { params: tz ? { displayTimezone: tz } : undefined }
+    )
+    const items = Array.isArray(data) ? data : data.items
+
+    return items.map(m => ({
+      ...m,
+      comments: normalizeMessageComments(m.comments)
+    }))
+  },
+
+  async getTimelineDays(conversationId, displayTimezone) {
+    const data = await chatV1Get<TimelineDay[] | { items: TimelineDay[] }>(
+      `/conversations/${conversationId}/timeline-days`,
+      { params: displayTimezone ? { displayTimezone } : undefined }
+    )
+    
+return Array.isArray(data) ? data : data.items
+  },
+
+  async sendLiveMessage(input) {
+    const { conversationId, body, imageKeys, clientMessageId, idempotencyKey } = input
+
+    return chatV1Post(
+      `/conversations/${conversationId}/messages`,
+      { body, imageKeys, clientMessageId },
+      withIdempotencyKey(idempotencyKey)
+    )
+  },
+
+  async uploadMessageImage(conversationId, file) {
+    const form = new FormData()
+    form.append('file', file)
+
+    return chatV1PostForm<import('./types').ChatMessageImageUpload>(
+      `/conversations/${conversationId}/message-images`,
+      form
+    )
+  },
+
+  async uploadAvatar(file) {
+    const form = new FormData()
+    form.append('file', file)
+
+    return chatV1PostForm<import('./types').ChatAvatarUpload>('/auth/avatar', form)
+  },
+
+  async messageSync(params: MessageSyncParams) {
+    const { conversationId, afterSeq, limit } = params
+    
+return chatV1Get<MessageSyncPage>(`/conversations/${conversationId}/message-sync`, {
+      params: { afterSeq, limit }
+    })
+  },
+
+  async setMessageAction(conversationId, messageId, action) {
+    await chatV1Put(`/conversations/${conversationId}/messages/${messageId}/actions/${action}`)
+  },
+
+  async removeMessageAction(conversationId, messageId, action) {
+    await chatV1Delete(`/conversations/${conversationId}/messages/${messageId}/actions/${action}`)
+  },
+
+  async setMessageStatus(conversationId, messageId, statusCode) {
+    await chatV1Put(`/conversations/${conversationId}/messages/${messageId}/statuses/${statusCode}`)
+  },
+
+  async removeMessageStatus(conversationId, messageId, statusCode) {
+    await chatV1Delete(`/conversations/${conversationId}/messages/${messageId}/statuses/${statusCode}`)
+  },
+
+  async listMessageStatusDefinitions() {
+    const data = await chatV1Get<MessageStatusDefinition[] | { items: MessageStatusDefinition[] }>(
+      '/message-status-definitions'
+    )
+    
+return Array.isArray(data) ? data : data.items
+  },
+
+  async getEmojiDictionary(version, sourcePlatform) {
+    const data = await chatV1Get<EmojiDictionary | { version: string; items: EmojiDictionary['items'] }>(
+      `/emoji-dictionaries/${encodeURIComponent(version)}`,
+      { params: sourcePlatform ? { sourcePlatform } : undefined }
+    )
+    const items = 'items' in data && Array.isArray(data.items) ? data.items : []
+
+    return {
+      version: ('version' in data && data.version) || version,
+      items
+    }
+  },
+
+  async listMessageComments(conversationId, messageId, cursor) {
+    const data = await chatV1Get<CommentsPage>(`/conversations/${conversationId}/messages/${messageId}/comments`, {
+      params: { cursor, limit: 50 }
+    })
+
+    return {
+      ...data,
+      items: normalizeMessageComments(data.items)
+    }
+  },
+
+  async createMessageComment(conversationId, messageId, body, idempotencyKey) {
+    const raw = await chatV1Post<MessageComment>(
+      `/conversations/${conversationId}/messages/${messageId}/comments`,
+      { body },
+      withIdempotencyKey(idempotencyKey)
+    )
+
+    return normalizeMessageComment(raw)
+  },
+
+  async deleteMessageComment(conversationId, messageId, commentId) {
+    await chatV1Delete(`/conversations/${conversationId}/messages/${messageId}/comments/${commentId}`)
+  },
+
+  async getSession() {
+    return chatV1Get<ChatSession>('/auth/session')
+  },
+
+  async renewSession() {
+    return chatV1Post<import('./types').ChatSessionRenewResult>('/auth/refresh', {})
+  },
+
+  async listLoginHistory(limit = 20, cursor?: string) {
+    return chatV1Get(`/auth/login-history`, { params: { limit, cursor } })
+  },
+
+  async listMembers(conversationId) {
+    const data = await chatV1Get<{ items: ConversationMember[] }>(
+      `/conversations/${conversationId}/members`
+    )
+
+    return data.items ?? []
+  },
+
+  async bindMyParticipant(conversationId, participantId) {
+    return chatV1Patch<{ member: ConversationMember }>(
+      `/conversations/${conversationId}/members/me`,
+      { participantId }
+    )
+  },
+
+  async createImportBatch(conversationId, input: CreateImportBatchInput, idempotencyKey) {
+    return chatV1Post<ImportBatch>(
+      `/conversations/${conversationId}/import-batches`,
+      input,
+      withIdempotencyKey(idempotencyKey)
+    )
+  },
+
+  async getImportBatch(batchId) {
+    return chatV1Get<ImportBatch>(`/import-batches/${batchId}`)
+  },
+
+  async getImportBatchPreview(batchId, limit = 50) {
+    return chatV1Get<ImportBatchPreview>(`/import-batches/${batchId}/preview`, {
+      params: { limit }
+    })
+  },
+
+  async reparseImportBatch(batchId) {
+    return chatV1Post<ImportBatch>(`/import-batches/${batchId}/reparse`, {})
+  },
+
+  async confirmImportBatch(batchId, expectedRevision, idempotencyKey) {
+    return chatV1Post<ConfirmImportBatchResult>(
+      `/import-batches/${batchId}/confirm`,
+      { expectedRevision },
+      withIdempotencyKey(idempotencyKey)
+    )
+  }
+}
+
+export { createIdempotencyKey }

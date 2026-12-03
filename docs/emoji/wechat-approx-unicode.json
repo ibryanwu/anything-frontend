@@ -1,0 +1,874 @@
+{
+  "asset_theme": "fluent-color-approx",
+  "description": "Approximate open-source Fluent Emoji (Color SVG) for WeChat dictionary emoji_key values. Not Tencent/WeChat originals.",
+  "license": "MIT",
+  "attribution": "Microsoft Fluent Emoji © Microsoft Corporation, MIT license. Semantic mapping by this project.",
+  "mappings": {
+    "source-weixiao": {
+      "label": "微笑",
+      "token": "[微笑]",
+      "emoji": "😊",
+      "note": "approximate"
+    },
+    "source-piezui": {
+      "label": "撇嘴",
+      "token": "[撇嘴]",
+      "emoji": "😒",
+      "note": "approximate"
+    },
+    "source-se": {
+      "label": "色",
+      "token": "[色]",
+      "emoji": "😍",
+      "note": "approximate"
+    },
+    "source-fadai": {
+      "label": "发呆",
+      "token": "[发呆]",
+      "emoji": "😑",
+      "note": "approximate"
+    },
+    "source-deyi": {
+      "label": "得意",
+      "token": "[得意]",
+      "emoji": "😏",
+      "note": "approximate"
+    },
+    "source-liulei": {
+      "label": "流泪",
+      "token": "[流泪]",
+      "emoji": "😢",
+      "note": "approximate"
+    },
+    "source-haixiu": {
+      "label": "害羞",
+      "token": "[害羞]",
+      "emoji": "😳",
+      "note": "approximate"
+    },
+    "source-bizui": {
+      "label": "闭嘴",
+      "token": "[闭嘴]",
+      "emoji": "🤐",
+      "note": "approximate"
+    },
+    "source-shui": {
+      "label": "睡",
+      "token": "[睡]",
+      "emoji": "😴",
+      "note": "approximate"
+    },
+    "source-daku": {
+      "label": "大哭",
+      "token": "[大哭]",
+      "emoji": "😭",
+      "note": "approximate"
+    },
+    "source-ganga": {
+      "label": "尴尬",
+      "token": "[尴尬]",
+      "emoji": "😅",
+      "note": "approximate"
+    },
+    "source-fanu": {
+      "label": "发怒",
+      "token": "[发怒]",
+      "emoji": "😠",
+      "note": "approximate"
+    },
+    "source-tiaopi": {
+      "label": "调皮",
+      "token": "[调皮]",
+      "emoji": "😜",
+      "note": "approximate"
+    },
+    "source-ciya": {
+      "label": "呲牙",
+      "token": "[呲牙]",
+      "emoji": "😁",
+      "note": "approximate"
+    },
+    "source-jingya": {
+      "label": "惊讶",
+      "token": "[惊讶]",
+      "emoji": "😮",
+      "note": "approximate"
+    },
+    "source-nanguo": {
+      "label": "难过",
+      "token": "[难过]",
+      "emoji": "😞",
+      "note": "approximate"
+    },
+    "source-jiong": {
+      "label": "囧",
+      "token": "[囧]",
+      "emoji": "😳",
+      "note": "approximate"
+    },
+    "source-zhuakuang": {
+      "label": "抓狂",
+      "token": "[抓狂]",
+      "emoji": "😫",
+      "note": "approximate"
+    },
+    "source-tu": {
+      "label": "吐",
+      "token": "[吐]",
+      "emoji": "🤮",
+      "note": "approximate"
+    },
+    "source-touxiao": {
+      "label": "偷笑",
+      "token": "[偷笑]",
+      "emoji": "🤭",
+      "note": "approximate"
+    },
+    "source-yukuai": {
+      "label": "愉快",
+      "token": "[愉快]",
+      "emoji": "😄",
+      "note": "approximate"
+    },
+    "source-baiyan": {
+      "label": "白眼",
+      "token": "[白眼]",
+      "emoji": "🙄",
+      "note": "approximate"
+    },
+    "source-aoman": {
+      "label": "傲慢",
+      "token": "[傲慢]",
+      "emoji": "😤",
+      "note": "approximate"
+    },
+    "source-kun": {
+      "label": "困",
+      "token": "[困]",
+      "emoji": "😪",
+      "note": "approximate"
+    },
+    "source-jingkong": {
+      "label": "惊恐",
+      "token": "[惊恐]",
+      "emoji": "😱",
+      "note": "approximate"
+    },
+    "source-hanxiao": {
+      "label": "憨笑",
+      "token": "[憨笑]",
+      "emoji": "😄",
+      "note": "approximate"
+    },
+    "source-youxian": {
+      "label": "悠闲",
+      "token": "[悠闲]",
+      "emoji": "😎",
+      "note": "approximate"
+    },
+    "source-zhouma": {
+      "label": "咒骂",
+      "token": "[咒骂]",
+      "emoji": "🤬",
+      "note": "approximate"
+    },
+    "source-yiwen": {
+      "label": "疑问",
+      "token": "[疑问]",
+      "emoji": "❓",
+      "note": "approximate"
+    },
+    "source-xu": {
+      "label": "嘘",
+      "token": "[嘘]",
+      "emoji": "🤫",
+      "note": "approximate"
+    },
+    "source-yun": {
+      "label": "晕",
+      "token": "[晕]",
+      "emoji": "😵",
+      "note": "approximate"
+    },
+    "source-shuai": {
+      "label": "衰",
+      "token": "[衰]",
+      "emoji": "📉",
+      "note": "approximate"
+    },
+    "source-kulou": {
+      "label": "骷髅",
+      "token": "[骷髅]",
+      "emoji": "💀",
+      "note": "approximate"
+    },
+    "source-qiaoda": {
+      "label": "敲打",
+      "token": "[敲打]",
+      "emoji": "🔨",
+      "note": "approximate"
+    },
+    "source-zaijian": {
+      "label": "再见",
+      "token": "[再见]",
+      "emoji": "👋",
+      "note": "approximate"
+    },
+    "source-cahan": {
+      "label": "擦汗",
+      "token": "[擦汗]",
+      "emoji": "😅",
+      "note": "approximate"
+    },
+    "source-koubi": {
+      "label": "抠鼻",
+      "token": "[抠鼻]",
+      "emoji": "🤔",
+      "note": "approximate"
+    },
+    "source-guzhang": {
+      "label": "鼓掌",
+      "token": "[鼓掌]",
+      "emoji": "👏",
+      "note": "approximate"
+    },
+    "source-huaixiao": {
+      "label": "坏笑",
+      "token": "[坏笑]",
+      "emoji": "😈",
+      "note": "approximate"
+    },
+    "source-zuohengheng": {
+      "label": "左哼哼",
+      "token": "[左哼哼]",
+      "emoji": "😤",
+      "note": "approximate"
+    },
+    "source-youhengheng": {
+      "label": "右哼哼",
+      "token": "[右哼哼]",
+      "emoji": "😤",
+      "note": "approximate"
+    },
+    "source-bishi": {
+      "label": "鄙视",
+      "token": "[鄙视]",
+      "emoji": "😒",
+      "note": "approximate"
+    },
+    "source-weiqu": {
+      "label": "委屈",
+      "token": "[委屈]",
+      "emoji": "🥺",
+      "note": "approximate"
+    },
+    "source-kuaikule": {
+      "label": "快哭了",
+      "token": "[快哭了]",
+      "emoji": "😥",
+      "note": "approximate"
+    },
+    "source-yinxian": {
+      "label": "阴险",
+      "token": "[阴险]",
+      "emoji": "😈",
+      "note": "approximate"
+    },
+    "source-qinqin": {
+      "label": "亲亲",
+      "token": "[亲亲]",
+      "emoji": "😘",
+      "note": "approximate"
+    },
+    "source-kelian": {
+      "label": "可怜",
+      "token": "[可怜]",
+      "emoji": "🥺",
+      "note": "approximate"
+    },
+    "source-shengbing": {
+      "label": "生病",
+      "token": "[生病]",
+      "emoji": "🤒",
+      "note": "approximate"
+    },
+    "source-lianhong": {
+      "label": "脸红",
+      "token": "[脸红]",
+      "emoji": "☺️",
+      "note": "approximate"
+    },
+    "source-potiweixiao": {
+      "label": "破涕为笑",
+      "token": "[破涕为笑]",
+      "emoji": "😂",
+      "note": "approximate"
+    },
+    "source-kongju": {
+      "label": "恐惧",
+      "token": "[恐惧]",
+      "emoji": "😨",
+      "note": "approximate"
+    },
+    "source-shiwang": {
+      "label": "失望",
+      "token": "[失望]",
+      "emoji": "😔",
+      "note": "approximate"
+    },
+    "source-wuyu": {
+      "label": "无语",
+      "token": "[无语]",
+      "emoji": "😶",
+      "note": "approximate"
+    },
+    "source-heiha": {
+      "label": "嘿哈",
+      "token": "[嘿哈]",
+      "emoji": "😆",
+      "note": "approximate"
+    },
+    "source-wulian": {
+      "label": "捂脸",
+      "token": "[捂脸]",
+      "emoji": "🤦",
+      "note": "approximate"
+    },
+    "source-jianxiao": {
+      "label": "奸笑",
+      "token": "[奸笑]",
+      "emoji": "😏",
+      "note": "approximate"
+    },
+    "source-jizhi": {
+      "label": "机智",
+      "token": "[机智]",
+      "emoji": "🧠",
+      "note": "approximate"
+    },
+    "source-zhoumei": {
+      "label": "皱眉",
+      "token": "[皱眉]",
+      "emoji": "😦",
+      "note": "approximate"
+    },
+    "source-ye": {
+      "label": "耶",
+      "token": "[耶]",
+      "emoji": "✌️",
+      "note": "approximate"
+    },
+    "source-chigua": {
+      "label": "吃瓜",
+      "token": "[吃瓜]",
+      "emoji": "🍉",
+      "note": "approximate"
+    },
+    "source-jiayou": {
+      "label": "加油",
+      "token": "[加油]",
+      "emoji": "💪",
+      "note": "approximate"
+    },
+    "source-han": {
+      "label": "汗",
+      "token": "[汗]",
+      "emoji": "💦",
+      "note": "approximate"
+    },
+    "source-tiana": {
+      "label": "天啊",
+      "token": "[天啊]",
+      "emoji": "😱",
+      "note": "approximate"
+    },
+    "source-emm": {
+      "label": "Emm",
+      "token": "[Emm]",
+      "emoji": "🤔",
+      "note": "approximate"
+    },
+    "source-shehuishehui": {
+      "label": "社会社会",
+      "token": "[社会社会]",
+      "emoji": "🙏",
+      "note": "approximate"
+    },
+    "source-wangchai": {
+      "label": "旺柴",
+      "token": "[旺柴]",
+      "emoji": "🐶",
+      "note": "approximate"
+    },
+    "source-haode": {
+      "label": "好的",
+      "token": "[好的]",
+      "emoji": "👌",
+      "note": "approximate"
+    },
+    "source-dalian": {
+      "label": "打脸",
+      "token": "[打脸]",
+      "emoji": "💥",
+      "note": "approximate"
+    },
+    "source-wa": {
+      "label": "哇",
+      "token": "[哇]",
+      "emoji": "😲",
+      "note": "approximate"
+    },
+    "source-fanbaiyan": {
+      "label": "翻白眼",
+      "token": "[翻白眼]",
+      "emoji": "🙄",
+      "note": "approximate"
+    },
+    "source-666": {
+      "label": "666",
+      "token": "[666]",
+      "emoji": "💯",
+      "note": "approximate"
+    },
+    "source-rangwokankan": {
+      "label": "让我看看",
+      "token": "[让我看看]",
+      "emoji": "👀",
+      "note": "approximate"
+    },
+    "source-tanqi": {
+      "label": "叹气",
+      "token": "[叹气]",
+      "emoji": "😔",
+      "note": "approximate"
+    },
+    "source-kuse": {
+      "label": "苦涩",
+      "token": "[苦涩]",
+      "emoji": "😬",
+      "note": "approximate"
+    },
+    "source-liekai": {
+      "label": "裂开",
+      "token": "[裂开]",
+      "emoji": "😵",
+      "note": "approximate"
+    },
+    "source-zuichun": {
+      "label": "嘴唇",
+      "token": "[嘴唇]",
+      "emoji": "💋",
+      "note": "approximate"
+    },
+    "source-aixin": {
+      "label": "爱心",
+      "token": "[爱心]",
+      "emoji": "❤️",
+      "note": "approximate"
+    },
+    "source-xinsui": {
+      "label": "心碎",
+      "token": "[心碎]",
+      "emoji": "💔",
+      "note": "approximate"
+    },
+    "source-yongbao": {
+      "label": "拥抱",
+      "token": "[拥抱]",
+      "emoji": "🤗",
+      "note": "approximate"
+    },
+    "source-qiang": {
+      "label": "强",
+      "token": "[强]",
+      "emoji": "👍",
+      "note": "approximate"
+    },
+    "source-ruo": {
+      "label": "弱",
+      "token": "[弱]",
+      "emoji": "👎",
+      "note": "approximate"
+    },
+    "source-woshou": {
+      "label": "握手",
+      "token": "[握手]",
+      "emoji": "🤝",
+      "note": "approximate"
+    },
+    "source-shengli": {
+      "label": "胜利",
+      "token": "[胜利]",
+      "emoji": "✌️",
+      "note": "approximate"
+    },
+    "source-baoquan": {
+      "label": "抱拳",
+      "token": "[抱拳]",
+      "emoji": "🙏",
+      "note": "approximate"
+    },
+    "source-gouyin": {
+      "label": "勾引",
+      "token": "[勾引]",
+      "emoji": "😉",
+      "note": "approximate"
+    },
+    "source-quantou": {
+      "label": "拳头",
+      "token": "[拳头]",
+      "emoji": "✊",
+      "note": "approximate"
+    },
+    "source-ok": {
+      "label": "OK",
+      "token": "[OK]",
+      "emoji": "👌",
+      "note": "approximate"
+    },
+    "source-heshi": {
+      "label": "合十",
+      "token": "[合十]",
+      "emoji": "🙏",
+      "note": "approximate"
+    },
+    "source-pijiu": {
+      "label": "啤酒",
+      "token": "[啤酒]",
+      "emoji": "🍺",
+      "note": "approximate"
+    },
+    "source-kafei": {
+      "label": "咖啡",
+      "token": "[咖啡]",
+      "emoji": "☕",
+      "note": "approximate"
+    },
+    "source-dangao": {
+      "label": "蛋糕",
+      "token": "[蛋糕]",
+      "emoji": "🎂",
+      "note": "approximate"
+    },
+    "source-meigui": {
+      "label": "玫瑰",
+      "token": "[玫瑰]",
+      "emoji": "🌹",
+      "note": "approximate"
+    },
+    "source-diaoxie": {
+      "label": "凋谢",
+      "token": "[凋谢]",
+      "emoji": "🥀",
+      "note": "approximate"
+    },
+    "source-caidao": {
+      "label": "菜刀",
+      "token": "[菜刀]",
+      "emoji": "🔪",
+      "note": "approximate"
+    },
+    "source-zhadan": {
+      "label": "炸弹",
+      "token": "[炸弹]",
+      "emoji": "💣",
+      "note": "approximate"
+    },
+    "source-bianbian": {
+      "label": "便便",
+      "token": "[便便]",
+      "emoji": "💩",
+      "note": "approximate"
+    },
+    "source-yueliang": {
+      "label": "月亮",
+      "token": "[月亮]",
+      "emoji": "🌙",
+      "note": "approximate"
+    },
+    "source-taiyang": {
+      "label": "太阳",
+      "token": "[太阳]",
+      "emoji": "☀️",
+      "note": "approximate"
+    },
+    "source-qingzhu": {
+      "label": "庆祝",
+      "token": "[庆祝]",
+      "emoji": "🎉",
+      "note": "approximate"
+    },
+    "source-liwu": {
+      "label": "礼物",
+      "token": "[礼物]",
+      "emoji": "🎁",
+      "note": "approximate"
+    },
+    "source-hongbao": {
+      "label": "红包",
+      "token": "[红包]",
+      "emoji": "🧧",
+      "note": "approximate"
+    },
+    "source-fa": {
+      "label": "發",
+      "token": "[發]",
+      "emoji": "🀄",
+      "note": "approximate"
+    },
+    "source-fu": {
+      "label": "福",
+      "token": "[福]",
+      "emoji": "🧧",
+      "note": "approximate"
+    },
+    "source-yanhua": {
+      "label": "烟花",
+      "token": "[烟花]",
+      "emoji": "🎆",
+      "note": "approximate"
+    },
+    "source-baozhu": {
+      "label": "爆竹",
+      "token": "[爆竹]",
+      "emoji": "🧨",
+      "note": "approximate"
+    },
+    "source-zhutou": {
+      "label": "猪头",
+      "token": "[猪头]",
+      "emoji": "🐷",
+      "note": "approximate"
+    },
+    "source-tiaotiao": {
+      "label": "跳跳",
+      "token": "[跳跳]",
+      "emoji": "🤸",
+      "note": "approximate"
+    },
+    "source-fadou": {
+      "label": "发抖",
+      "token": "[发抖]",
+      "emoji": "🥶",
+      "note": "approximate"
+    },
+    "source-zhuanquan": {
+      "label": "转圈",
+      "token": "[转圈]",
+      "emoji": "🔄",
+      "note": "approximate"
+    },
+    "source-jiayoujiayou": {
+      "label": "加油加油",
+      "token": "[加油加油]",
+      "emoji": "💪",
+      "note": "approximate"
+    },
+    "source-ku": {
+      "label": "酷",
+      "token": "[酷]",
+      "emoji": "😎",
+      "note": "approximate"
+    },
+    "source-jie": {
+      "label": "饥饿",
+      "token": "[饥饿]",
+      "emoji": "🤤",
+      "note": "approximate"
+    },
+    "source-liuhan": {
+      "label": "流汗",
+      "token": "[流汗]",
+      "emoji": "😓",
+      "note": "approximate"
+    },
+    "source-fendou": {
+      "label": "奋斗",
+      "token": "[奋斗]",
+      "emoji": "💪",
+      "note": "approximate"
+    },
+    "source-zhemo": {
+      "label": "折磨",
+      "token": "[折磨]",
+      "emoji": "😣",
+      "note": "approximate"
+    },
+    "source-qiudale": {
+      "label": "糗大了",
+      "token": "[糗大了]",
+      "emoji": "😅",
+      "note": "approximate"
+    },
+    "source-haqian": {
+      "label": "哈欠",
+      "token": "[哈欠]",
+      "emoji": "🥱",
+      "note": "approximate"
+    },
+    "source-xia": {
+      "label": "吓",
+      "token": "[吓]",
+      "emoji": "😨",
+      "note": "approximate"
+    },
+    "source-xigua": {
+      "label": "西瓜",
+      "token": "[西瓜]",
+      "emoji": "🍉",
+      "note": "approximate"
+    },
+    "source-lanqiu": {
+      "label": "篮球",
+      "token": "[篮球]",
+      "emoji": "🏀",
+      "note": "approximate"
+    },
+    "source-pingpang": {
+      "label": "乒乓",
+      "token": "[乒乓]",
+      "emoji": "🏓",
+      "note": "approximate"
+    },
+    "source-fan": {
+      "label": "饭",
+      "token": "[饭]",
+      "emoji": "🍚",
+      "note": "approximate"
+    },
+    "source-shandian": {
+      "label": "闪电",
+      "token": "[闪电]",
+      "emoji": "⚡",
+      "note": "approximate"
+    },
+    "source-dao": {
+      "label": "刀",
+      "token": "[刀]",
+      "emoji": "🗡️",
+      "note": "approximate"
+    },
+    "source-zuqiu": {
+      "label": "足球",
+      "token": "[足球]",
+      "emoji": "⚽",
+      "note": "approximate"
+    },
+    "source-piaochong": {
+      "label": "瓢虫",
+      "token": "[瓢虫]",
+      "emoji": "🐞",
+      "note": "approximate"
+    },
+    "source-chajin": {
+      "label": "差劲",
+      "token": "[差劲]",
+      "emoji": "👎",
+      "note": "approximate"
+    },
+    "source-aini": {
+      "label": "爱你",
+      "token": "[爱你]",
+      "emoji": "💗",
+      "note": "approximate"
+    },
+    "source-no": {
+      "label": "NO",
+      "token": "[NO]",
+      "emoji": "🙅",
+      "note": "approximate"
+    },
+    "source-aiqing": {
+      "label": "爱情",
+      "token": "[爱情]",
+      "emoji": "💕",
+      "note": "approximate"
+    },
+    "source-feiwen": {
+      "label": "飞吻",
+      "token": "[飞吻]",
+      "emoji": "😘",
+      "note": "approximate"
+    },
+    "source-ouhuo": {
+      "label": "怄火",
+      "token": "[怄火]",
+      "emoji": "😾",
+      "note": "approximate"
+    },
+    "source-ketou": {
+      "label": "磕头",
+      "token": "[磕头]",
+      "emoji": "🙇",
+      "note": "approximate"
+    },
+    "source-huitou": {
+      "label": "回头",
+      "token": "[回头]",
+      "emoji": "🔙",
+      "note": "approximate"
+    },
+    "source-tiaosheng": {
+      "label": "跳绳",
+      "token": "[跳绳]",
+      "emoji": "🏃",
+      "note": "approximate"
+    },
+    "source-touxiang": {
+      "label": "投降",
+      "token": "[投降]",
+      "emoji": "🏳️",
+      "note": "approximate"
+    },
+    "source-jidong": {
+      "label": "激动",
+      "token": "[激动]",
+      "emoji": "🤩",
+      "note": "approximate"
+    },
+    "source-luanwu": {
+      "label": "乱舞",
+      "token": "[乱舞]",
+      "emoji": "💃",
+      "note": "approximate"
+    },
+    "source-xianwen": {
+      "label": "献吻",
+      "token": "[献吻]",
+      "emoji": "💋",
+      "note": "approximate"
+    },
+    "source-zuotaiji": {
+      "label": "左太极",
+      "token": "[左太极]",
+      "emoji": "☯️",
+      "note": "approximate"
+    },
+    "source-youtaiji": {
+      "label": "右太极",
+      "token": "[右太极]",
+      "emoji": "☯️",
+      "note": "approximate"
+    },
+    "source-cha": {
+      "label": "茶",
+      "token": "[茶]",
+      "emoji": "🍵",
+      "note": "approximate"
+    },
+    "source-lazhu": {
+      "label": "蜡烛",
+      "token": "[蜡烛]",
+      "emoji": "🕯️",
+      "note": "approximate"
+    },
+    "source-ji": {
+      "label": "鸡",
+      "token": "[鸡]",
+      "emoji": "🐔",
+      "note": "approximate"
+    }
+  },
+  "fluent_ref": "1ffb34c752ecf5d402f04cfb4b392c77f57c54bc",
+  "fluent_style": "Color"
+}

@@ -1,0 +1,162 @@
+{
+  "app": {
+    "name": "私密聊天",
+    "tagline": "安全、私密的即时通讯"
+  },
+  "auth": {
+    "login": "登录",
+    "register": "注册",
+    "forgotPassword": "忘记密码",
+    "email": "邮箱",
+    "password": "密码",
+    "rememberMe": "记住我",
+    "noAccount": "没有账号？",
+    "hasAccount": "已有账号？",
+    "logout": "退出登录",
+    "loggingIn": "登录中…"
+  },
+  "chat": {
+    "searchPlaceholder": "搜索会话",
+    "emptyConversations": "暂无会话",
+    "inputPlaceholder": "输入消息…",
+    "send": "发送",
+    "uploadPhoto": "上传照片",
+    "emoji": "表情",
+    "typing": "对方正在输入…",
+    "yesterday": "昨天",
+    "unread": "未读",
+    "settings": "设置",
+    "allConversations": "全部会话",
+    "unavailable": "聊天服务暂不可用，请稍后重试",
+    "noMessagesOnDay": "当天没有聊天记录",
+    "connection": {
+      "mock": "模拟数据",
+      "connecting": "连接中…",
+      "syncing": "同步消息…",
+      "live": "实时",
+      "offline": "未连接",
+      "connected": "已连接"
+    },
+    "calendar": {
+      "pickDate": "选择日期",
+      "confirm": "定位"
+    },
+    "pinnedBar": {
+      "expand": "展开置顶",
+      "countTemplate": "{count} 条置顶",
+      "unpin": "取消置顶"
+    },
+    "actionSheet": {
+      "pin": "置顶",
+      "unpin": "已置顶",
+      "like": "点赞",
+      "unlike": "已点赞",
+      "favorite": "收藏",
+      "unfavorite": "已收藏",
+      "comments": "评论",
+      "copy": "复制正文",
+      "status": "状态",
+      "messageTags": "消息标记",
+      "clearTags": "清除标记"
+    },
+    "comments": {
+      "placeholder": "写评论…",
+      "send": "发送",
+      "empty": "暂无评论"
+    },
+    "bindParticipant": {
+      "title": "请选择你在本对话中扮演的角色",
+      "hint": "绑定后才能发送实时消息；左右气泡以此为准。",
+      "confirm": "绑定身份"
+    },
+    "import": {
+      "button": "导入",
+      "parsing": "解析中…",
+      "title": "粘贴导入聊天记录",
+      "textLabel": "聊天正文",
+      "textPlaceholder": "粘贴发言人 + 时间 + 正文格式的聊天记录",
+      "start": "开始导入",
+      "cancel": "取消",
+      "success": "导入完成",
+      "successSummary": "成功 {success} 条，跳过重复 {skipped} 条",
+      "processing": "处理中…",
+      "forceReimport": "强制重新导入（相同正文将重新解析）",
+      "failed": "导入失败",
+      "blockedTitle": "无法确认入库，请先处理以下问题：",
+      "unmappedHint": "请在用户管理配置 chatImportName，与文中发言人一致",
+      "ambiguousHint": "多名成员配置了相同导入名，请修正",
+      "unboundHint": "请确保相关成员已加入会话且已绑定 participantId",
+      "requestIdSuffix": "requestId"
+    },
+    "errors": {
+      "VALIDATION_FAILED": "请检查填写内容",
+      "REVISION_CONFLICT": "内容已更新，请刷新后重试",
+      "IDEMPOTENCY_KEY_REUSED": "请勿重复提交",
+      "TOKEN_EXPIRED": "登录已过期，请重新登录",
+      "TOKEN_MISSING": "请先登录",
+      "TOKEN_INVALID": "登录无效，请重新登录",
+      "CHAT_UNAVAILABLE": "聊天功能暂不可用",
+      "PIN_LIMIT_EXCEEDED": "置顶数量已达上限",
+      "COMMENT_LIMIT_EXCEEDED": "评论数量已达上限",
+      "UNMAPPED_PARTICIPANT": "请先绑定会话参与者后再发送",
+      "SENDER_USER_AMBIGUOUS": "多名成员配置了相同导入名",
+      "PARTICIPANT_USER_NOT_BOUND": "成员尚未绑定参与者",
+      "FORBIDDEN": "无权限执行此操作",
+      "EMPTY_BODY": "消息内容不能为空",
+      "INVALID_STATE": "当前状态不允许此操作"
+    }
+  },
+  "me": {
+    "profile": "用户",
+    "uploadAvatar": "上传头像",
+    "uploadAvatarSuccess": "头像已更新",
+    "uploadAvatarFailed": "头像上传失败"
+  },
+  "settings": {
+    "title": "设置",
+    "privacyTitle": "隐私与安全",
+    "privacyPlaceholder": "隐私与安全相关说明敬请期待。",
+    "account": "账号",
+    "sessionRemaining": "聊天会话剩余",
+    "renewSession": "续期会话",
+    "renewSessionSuccess": "会话已续期",
+    "renewSessionFailed": "续期失败",
+    "sessionExpiringSoon": "聊天会话将在约 {minutes} 分钟后到期",
+    "expiresAt": "到期",
+    "security": "安全",
+    "loginHistory": "登录记录",
+    "display": "显示",
+    "displayTimezone": "消息显示时区",
+    "appearance": "外观",
+    "darkMode": "深色模式",
+    "lightMode": "浅色模式",
+    "systemMode": "跟随系统",
+    "data": "数据",
+    "clearCache": "清除本地缓存",
+    "about": "关于",
+    "version": "版本",
+    "requestIdHint": "联调说明",
+    "conversationsAdmin": "会话管理",
+    "createConversation": "新建会话",
+    "conversationTitle": "会话名称",
+    "sourceTimezone": "来源时区",
+    "createConversationSubmit": "创建",
+    "defaultConversation": "首页默认会话",
+    "setAsDefault": "设为默认",
+    "clearDefault": "清除默认",
+    "currentDefault": "当前默认",
+    "createConversationSuccess": "会话已创建",
+    "createConversationFailed": "创建失败",
+    "deleteConversation": "删除会话",
+    "deleteConversationConfirm": "确定删除该会话？消息与导入数据将不可恢复。",
+    "deleteConversationSuccess": "会话已删除",
+    "deleteConversationFailed": "删除失败",
+    "cancel": "取消",
+    "confirmDelete": "删除",
+    "deleteConversationHasMessages": "已有消息的会话不可删除"
+  },
+  "notFound": {
+    "title": "页面不存在",
+    "backHome": "返回消息"
+  }
+}

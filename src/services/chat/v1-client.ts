@@ -1,0 +1,189 @@
+import axios, { type AxiosError, type AxiosInstance, type AxiosRequestConfig } from 'axios'
+import Cookies from 'js-cookie'
+function uuidv4(): string {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
+  
+return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = (Math.random() * 16) | 0
+    const v = c === 'x' ? r : (r & 0x3) | 0x8
+    
+return v.toString(16)
+  })
+}
+
+import { CHAT_ACCESS_TOKEN_KEY, AUTH_TOKEN_KEY } from '@/lib/constants'
+import { CHAT_API_ORIGIN, USE_MOCK_CHAT } from './config'
+import type { ChatV1ApiError } from './types'
+
+export type V1Envelope<T> = { data: T; requestId?: string }
+export type V1ErrorEnvelope = { error: ChatV1ApiError; requestId?: string }
+
+let chatUnavailableHandlers: Array<(message: string) => void> = []
+let authExpiredHandlers: Array<() => void> = []
+let authExpiredEmitted = false
+
+const CHAT_AUTH_ERROR_CODES = new Set(['TOKEN_EXPIRED', 'TOKEN_MISSING', 'TOKEN_INVALID', 'UNAUTHORIZED'])
+
+export function resetChatAuthExpiredFlag() {
+  authExpiredEmitted = false
+}
+
+function emitAuthExpiredOnce() {
+  if (authExpiredEmitted) return
+  authExpiredEmitted = true
+  authExpiredHandlers.forEach(h => h())
+}
+
+export function onChatUnavailable(handler: (message: string) => void) {
+  chatUnavailableHandlers.push(handler)
+  
+return () => {
+    chatUnavailableHandlers = chatUnavailableHandlers.filter(h => h !== handler)
+  }
+}
+
+export function onChatAuthExpired(handler: () => void) {
+  authExpiredHandlers.push(handler)
+  
+return () => {
+    authExpiredHandlers = authExpiredHandlers.filter(h => h !== handler)
+  }
+}
+
+export function getChatBearer(): string | undefined {
+  const chat = Cookies.get(CHAT_ACCESS_TOKEN_KEY)
+  if (chat) return chat
+  // 业务 token 与聊天 token 不可互换；仅 mock 开发时可回退
+  if (USE_MOCK_CHAT) return Cookies.get(AUTH_TOKEN_KEY)
+
+  return undefined
+}
+
+export function createIdempotencyKey(): string {
+  return uuidv4()
+}
+
+/** Idempotent writes (LIVE message, comments, …) nest the resource under `body`. */
+function isIdempotentWriteEnvelope(
+  value: unknown
+): value is { statusCode: number; body: unknown; replayed?: boolean } {
+  if (!value || typeof value !== 'object') return false
+  const record = value as Record<string, unknown>
+
+  return typeof record.statusCode === 'number' && 'body' in record
+}
+
+function unwrapData<T>(payload: unknown): T {
+  let inner = payload
+
+  if (payload && typeof payload === 'object' && 'data' in payload) {
+    inner = (payload as V1Envelope<unknown>).data
+  }
+
+  if (isIdempotentWriteEnvelope(inner)) {
+    return inner.body as T
+  }
+
+  return inner as T
+}
+
+export class ChatV1HttpError extends Error {
+  constructor(
+    public readonly code: string,
+    message: string,
+    public readonly status: number,
+    public readonly requestId?: string
+  ) {
+    super(message)
+    this.name = 'ChatV1HttpError'
+  }
+}
+
+export const chatV1Http: AxiosInstance = axios.create({
+  baseURL: CHAT_API_ORIGIN,
+  headers: { 'Content-Type': 'application/json' }
+})
+
+chatV1Http.interceptors.request.use(config => {
+  const token = getChatBearer()
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  if (!config.headers['X-Request-Id']) {
+    config.headers['X-Request-Id'] = uuidv4()
+  }
+  
+return config
+})
+
+chatV1Http.interceptors.response.use(
+  response => response,
+  (error: AxiosError<V1ErrorEnvelope>) => {
+    const status = error.response?.status ?? 0
+    const body = error.response?.data
+    const code = body?.error?.code ?? 'UNKNOWN'
+    const message = body?.error?.message ?? error.message
+    const requestId = body?.requestId
+
+    if (code === 'TOKEN_EXPIRED' || code === 'TOKEN_MISSING' || code === 'TOKEN_INVALID') {
+      emitAuthExpiredOnce()
+    } else if (status === 401 && (CHAT_AUTH_ERROR_CODES.has(code) || code === 'UNKNOWN')) {
+      emitAuthExpiredOnce()
+    }
+    if (status === 503 || code === 'CHAT_UNAVAILABLE') {
+      chatUnavailableHandlers.forEach(h => h(message))
+    }
+
+    return Promise.reject(new ChatV1HttpError(code, message, status, requestId))
+  }
+)
+
+export async function chatV1Get<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
+  const { data } = await chatV1Http.get(url, config)
+  
+return unwrapData<T>(data)
+}
+
+export async function chatV1Post<T>(url: string, body?: unknown, config?: AxiosRequestConfig): Promise<T> {
+  const { data } = await chatV1Http.post(url, body, config)
+  
+return unwrapData<T>(data)
+}
+
+export async function chatV1PostForm<T>(
+  url: string,
+  formData: FormData,
+  config?: AxiosRequestConfig
+): Promise<T> {
+  const { data } = await chatV1Http.post(url, formData, {
+    ...config,
+    headers: {
+      ...config?.headers,
+      'Content-Type': 'multipart/form-data'
+    }
+  })
+
+  return unwrapData<T>(data)
+}
+
+export async function chatV1Put<T>(url: string, body?: unknown, config?: AxiosRequestConfig): Promise<T> {
+  const { data } = await chatV1Http.put(url, body, config)
+  
+return unwrapData<T>(data)
+}
+
+export async function chatV1Delete<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
+  const { data } = await chatV1Http.delete(url, config)
+  
+return unwrapData<T>(data)
+}
+
+export async function chatV1Patch<T>(url: string, body?: unknown, config?: AxiosRequestConfig): Promise<T> {
+  const { data } = await chatV1Http.patch(url, body, config)
+
+  return unwrapData<T>(data)
+}
+
+export function withIdempotencyKey(idempotencyKey: string): AxiosRequestConfig {
+  return { headers: { 'Idempotency-Key': idempotencyKey } }
+}
