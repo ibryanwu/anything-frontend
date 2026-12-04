@@ -12,6 +12,7 @@ import { useTheme } from '@mui/material/styles'
 import Toolbar from '@mui/material/Toolbar'
 import Typography from '@mui/material/Typography'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import FilterListIcon from '@mui/icons-material/FilterList'
 import FormatListBulletedIcon from '@mui/icons-material/FormatListBulleted'
 import SettingsIcon from '@mui/icons-material/Settings'
 import { useParams, useRouter } from 'next/navigation'
@@ -26,6 +27,9 @@ import MessageCommentsPanel from '@/components/chat/MessageCommentsPanel'
 import MessageInput from '@/components/chat/MessageInput'
 import ParticipantBindBar from '@/components/chat/ParticipantBindBar'
 import ChatConnectionStatus from '@/components/chat/ChatConnectionStatus'
+import MarkedMessagesDrawer, {
+  type MarkedMessagesDrawerLabels
+} from '@/components/chat/MarkedMessagesDrawer'
 import MessageList from '@/components/chat/MessageList'
 import PinnedMessagesBar from '@/components/chat/PinnedMessagesBar'
 import ChatThemeScope from '@/components/chat/ChatThemeScope'
@@ -85,6 +89,7 @@ type Dict = {
     comments: { placeholder: string; send: string; empty: string }
     bindParticipant?: { title: string; hint: string; confirm: string }
     pinnedBar?: { expand: string; countTemplate: string; unpin: string }
+    markedFilter?: MarkedMessagesDrawerLabels & { button?: string }
     import?: ConversationImportLabels
     connection?: {
       mock: string
@@ -143,6 +148,7 @@ export default function ChatRoomView({
   const [flashMessageId, setFlashMessageId] = useState<string | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [importRunning, setImportRunning] = useState(false)
+  const [marksDrawerOpen, setMarksDrawerOpen] = useState(false)
 
   const removeSupplementalMessage = useCallback((messageId: string) => {
     setSupplementalMessages(prev => prev.filter(m => m.id !== messageId))
@@ -168,12 +174,29 @@ export default function ChatRoomView({
   const deleteMessage = useDeleteMessage(conversationId)
 
   const importLabels = dictionary.chat.import ?? DEFAULT_IMPORT_LABELS
-  const isOwner = useMemo(() => {
+  const markedFilterLabels: MarkedMessagesDrawerLabels = {
+    title: dictionary.chat.markedFilter?.title ?? '标记',
+    empty: dictionary.chat.markedFilter?.empty ?? '暂无标记消息',
+    close: dictionary.chat.markedFilter?.close ?? '关闭',
+    marks: {
+      LIKE: '点赞',
+      FAVORITE: '收藏',
+      TODO: '待办',
+      IMPORTANT: '重要',
+      WISH: '许愿',
+      ...dictionary.chat.markedFilter?.marks
+    }
+  }
+  const membership = useMemo(() => {
     const userId = chatMe?.id ?? chatSession?.userId
-    if (!userId || !members?.length) return false
-
-    return members.some(m => m.userId === userId && m.role === 'OWNER')
+    if (!userId || !members?.length) return { isMember: false, isOwner: false }
+    const self = members.find(m => m.userId === userId)
+    return {
+      isMember: Boolean(self),
+      isOwner: self?.role === 'OWNER'
+    }
   }, [chatMe?.id, chatSession?.userId, members])
+  const { isMember, isOwner } = membership
 
   const messages = useMemo(() => {
     const tz = getDisplayTimezone()
@@ -370,6 +393,25 @@ export default function ChatRoomView({
             pickDateLabel={dictionary.chat.calendar.pickDate}
             confirmLabel={dictionary.chat.calendar.confirm}
           />
+          {showToolbarTooltip ? (
+            <Tooltip title={dictionary.chat.markedFilter?.button ?? '过滤'}>
+              <IconButton
+                onClick={() => setMarksDrawerOpen(true)}
+                aria-label={dictionary.chat.markedFilter?.button ?? '过滤'}
+                sx={chatToolIconButtonSx}
+              >
+                <FilterListIcon />
+              </IconButton>
+            </Tooltip>
+          ) : (
+            <IconButton
+              onClick={() => setMarksDrawerOpen(true)}
+              aria-label={dictionary.chat.markedFilter?.button ?? '过滤'}
+              sx={chatToolIconButtonSx}
+            >
+              <FilterListIcon />
+            </IconButton>
+          )}
           <ChatConnectionStatus
             conversationId={conversationId}
             dense
@@ -384,7 +426,7 @@ export default function ChatRoomView({
               }
             }
           />
-          {isOwner ? (
+          {isMember ? (
             <Button
               size='small'
               disabled={importRunning}
@@ -429,14 +471,14 @@ export default function ChatRoomView({
       <Box sx={{ flexShrink: 0, minHeight: 0 }}>
         <PinnedMessagesBar
           items={pinnedMessages}
-        labels={
-          dictionary.chat.pinnedBar ?? {
-            expand: '展开置顶',
-            countTemplate: '{count} 条置顶',
-            unpin: '取消置顶'
+          labels={
+            dictionary.chat.pinnedBar ?? {
+              expand: '展开置顶',
+              countTemplate: '{count} 条置顶',
+              unpin: '取消置顶'
+            }
           }
-        }
-        onNavigate={messageId => void navigateToMessage(messageId)}
+          onNavigate={messageId => void navigateToMessage(messageId)}
           onUnpin={messageId => {
             void runAction(() => actions.removeAction.mutateAsync({ messageId, action: 'PIN' }))
           }}
@@ -560,7 +602,7 @@ export default function ChatRoomView({
           />
         ) : null}
       </MessageActionSheet>
-      {isOwner ? (
+      {isMember ? (
         <ConversationImportDialog
           open={importOpen}
           onClose={() => setImportOpen(false)}
@@ -570,6 +612,14 @@ export default function ChatRoomView({
           onRunningChange={setImportRunning}
         />
       ) : null}
+      <MarkedMessagesDrawer
+        open={marksDrawerOpen}
+        onClose={() => setMarksDrawerOpen(false)}
+        conversationId={conversationId}
+        labels={markedFilterLabels}
+        statusDefs={statusDefs}
+        onNavigate={messageId => void navigateToMessage(messageId)}
+      />
     </ChatThemeScope>
   )
 }

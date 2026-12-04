@@ -13,7 +13,7 @@
 | 项 | 要求 |
 |---|---|
 | 位置 | **当前会话页顶部栏**（与返回、标题同一行或紧邻操作区），Timeline 主路由上直接可见 |
-| 可见性 | 仅当当前用户在该会话角色为 **OWNER** 时显示；**MEMBER** 不展示 |
+| 可见性 | 当前用户为本会话成员（**OWNER** / **MEMBER**）时显示 |
 | 文案 | 按钮「导入」；进行中可禁用并显示「解析中…」等 |
 | 交互 | 点击打开 Modal：多行 `textarea` 粘贴正文；可选「批次名称」；「开始导入」/「取消」 |
 | 进度 | 创建批次（201）后可关闭弹窗，用 Toast 或顶栏状态跟进度；`COMMITTED` 后刷新 Timeline |
@@ -73,7 +73,7 @@ Content-Type: application/json
 
 ## 3. 权限与 Token
 
-- 仅 **OWNER** 显示导入按钮并调用 import 写接口（与主文档 §4 权限表一致）。
+- 会话内任意成员（**OWNER** / **MEMBER**）可显示导入按钮并调用 import 写接口。
 - 使用 **CHAT_ACCESS_TOKEN**（`/api/v1/auth/login`），与业务 `ACCESS_TOKEN` 分离。
 
 ---
@@ -86,13 +86,13 @@ Content-Type: application/json
 | `SENDER_USER_AMBIGUOUS` | 提示两名会话成员配置了相同导入名，需运营修正 |
 | `PARTICIPANT_USER_NOT_BOUND` | 提示邀请成员并确保 `participantId` 已绑定 |
 | `401 TOKEN_EXPIRED` | 跳转聊天登录 |
-| `403 FORBIDDEN` | 非 OWNER 不应出现导入按钮；若出现则提示无权限 |
+| `403 FORBIDDEN` | 非会话成员不应出现导入按钮；若出现则提示无权限 |
 
 ---
 
 ## 5. 前端验收清单
 
-- [ ] OWNER 在会话顶栏可见「导入」；MEMBER 不可见  
+- [ ] 会话 OWNER / MEMBER 在顶栏均可见「导入」；非成员不可见  
 - [ ] 粘贴样例（见 `src/modules/chat/test/fixtures/sample-aa-bb.txt`）且两名成员 `chatImportName` 为 `AA`/`BB` 时，preview 可 confirm 并成功入库  
 - [ ] 删除/留空 `chatImportName` 后 reparse，confirm 被阻断且提示明确  
 - [ ] 导入提交后 Timeline 按 `sentAt` + `timelineSeq` 展示 IMPORT 消息  

@@ -9,8 +9,12 @@
     "forgotPassword": "忘记密码",
     "email": "邮箱",
     "password": "密码",
+    "emailPlaceholder": "请输入邮箱",
+    "passwordPlaceholder": "请输入密码",
     "rememberMe": "记住我",
-    "noAccount": "没有账号？",
+    "welcomeBack": "欢迎回来",
+    "welcomeSubtitle": "登录，继续你的美好记录",
+    "noAccount": "还没有账号？",
     "hasAccount": "已有账号？",
     "logout": "退出登录",
     "loggingIn": "登录中…"
@@ -45,6 +49,19 @@
       "expand": "展开置顶",
       "countTemplate": "{count} 条置顶",
       "unpin": "取消置顶"
+    },
+    "markedFilter": {
+      "button": "过滤",
+      "title": "标记筛选",
+      "close": "关闭",
+      "empty": "暂无标记消息",
+      "marks": {
+        "LIKE": "点赞",
+        "FAVORITE": "收藏",
+        "TODO": "待办",
+        "IMPORTANT": "重要",
+        "WISH": "许愿"
+      }
     },
     "actionSheet": {
       "pin": "置顶",

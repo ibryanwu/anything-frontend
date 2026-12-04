@@ -7,9 +7,11 @@ import { CHAT_SOCKET_ORIGIN } from './config'
 import type { ChatSocket, ChatSocketHandlers, MessageSyncItem } from './types'
 
 let socket: Socket | null = null
-let handlersRef: ChatSocketHandlers | null = null
 let joinedConversationId: string | null = null
 let joinedMemberParticipantId: string | null = null
+
+/** Multiple hooks (home list + room) share one Socket.IO client. */
+const subscribers = new Set<ChatSocketHandlers>()
 
 type BufferedEvent =
   | { type: 'message.created'; conversationId: string; item: MessageSyncItem }
@@ -18,10 +20,13 @@ type BufferedEvent =
 
 const preJoinBuffer: BufferedEvent[] = []
 
-function flushBuffer(conversationId: string, memberParticipantId: string | null) {
-  const h = handlersRef
-  if (!h) return
+function forEachSubscriber(fn: (h: ChatSocketHandlers) => void) {
+  for (const h of subscribers) {
+    fn(h)
+  }
+}
 
+function flushBuffer(conversationId: string, memberParticipantId: string | null) {
   const retained: BufferedEvent[] = []
 
   for (const ev of preJoinBuffer) {
@@ -31,11 +36,11 @@ function flushBuffer(conversationId: string, memberParticipantId: string | null)
     }
 
     if (ev.type === 'timeline.updated') {
-      h.onTimelineUpdated?.(ev.conversationId, ev.upToSeq)
+      forEachSubscriber(h => h.onTimelineUpdated?.(ev.conversationId, ev.upToSeq))
     } else if (ev.type === 'message.deleted') {
-      h.onMessageDeleted?.(ev.conversationId, ev.messageId, ev.eventId)
+      forEachSubscriber(h => h.onMessageDeleted?.(ev.conversationId, ev.messageId, ev.eventId))
     } else {
-      h.onSyncItem?.(ev.item, memberParticipantId)
+      forEachSubscriber(h => h.onSyncItem?.(ev.item, memberParticipantId))
     }
   }
 
@@ -43,116 +48,197 @@ function flushBuffer(conversationId: string, memberParticipantId: string | null)
   preJoinBuffer.push(...retained)
 }
 
+function handleChatEvent(payload: Record<string, unknown>) {
+  const convId = String(payload.conversationId ?? '')
+  const type = String(payload.type ?? '')
+
+  if (type === 'message.created' && payload.message) {
+    const item = payload.message as MessageSyncItem
+
+    if (joinedConversationId === convId) {
+      forEachSubscriber(h => h.onSyncItem?.(item, joinedMemberParticipantId))
+    } else {
+      preJoinBuffer.push({ type: 'message.created', conversationId: convId, item })
+    }
+  }
+
+  if (type === 'timeline.updated' && payload.timeline) {
+    const timeline = payload.timeline as { upToSeq: string }
+
+    if (joinedConversationId === convId) {
+      forEachSubscriber(h => h.onTimelineUpdated?.(convId, timeline.upToSeq))
+    } else {
+      preJoinBuffer.push({
+        type: 'timeline.updated',
+        conversationId: convId,
+        upToSeq: timeline.upToSeq
+      })
+    }
+  }
+
+  if (type === 'message.deleted' && payload.deletedMessage) {
+    const deleted = payload.deletedMessage as { id?: string }
+    const messageId = String(deleted.id ?? '')
+    const eventId = payload.eventId != null ? String(payload.eventId) : undefined
+    if (!messageId) return
+
+    if (joinedConversationId === convId) {
+      forEachSubscriber(h => h.onMessageDeleted?.(convId, messageId, eventId))
+    } else {
+      preJoinBuffer.push({
+        type: 'message.deleted',
+        conversationId: convId,
+        messageId,
+        eventId
+      })
+    }
+  }
+}
+
+function teardownSocket() {
+  socket?.removeAllListeners()
+  socket?.disconnect()
+  socket = null
+  joinedConversationId = null
+  joinedMemberParticipantId = null
+  preJoinBuffer.length = 0
+}
+
+function ensureSocket(): Socket | null {
+  if (socket) return socket
+
+  const token = getChatBearer()
+  if (!token || !CHAT_SOCKET_ORIGIN) {
+    forEachSubscriber(h => h.onConnectionChange?.(false))
+    return null
+  }
+
+  socket = io(`${CHAT_SOCKET_ORIGIN}/chat`, {
+    transports: ['websocket'],
+    auth: { token }
+  })
+
+  socket.on('connect', () => {
+    forEachSubscriber(h => h.onConnectionChange?.(true))
+  })
+  socket.on('disconnect', () => {
+    forEachSubscriber(h => h.onConnectionChange?.(false))
+  })
+  socket.on('chat.event', handleChatEvent)
+
+  return socket
+}
+
+function waitUntilConnected(timeoutMs = 10_000): Promise<boolean> {
+  const s = socket
+  if (!s) return Promise.resolve(false)
+  if (s.connected) return Promise.resolve(true)
+
+  return new Promise(resolve => {
+    let settled = false
+    const finish = (ok: boolean) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      s.off('connect', onConnect)
+      s.off('disconnect', onDisconnect)
+      s.off('connect_error', onError)
+      resolve(ok)
+    }
+    const onConnect = () => finish(true)
+    const onDisconnect = () => finish(false)
+    const onError = () => finish(false)
+    const timer = setTimeout(() => finish(s.connected), timeoutMs)
+
+    s.once('connect', onConnect)
+    s.once('disconnect', onDisconnect)
+    s.once('connect_error', onError)
+  })
+}
+
 export const socketIoChat: ChatSocket = {
   connect(handlers) {
-    handlersRef = handlers
-    const token = getChatBearer()
-
-    if (!token || !CHAT_SOCKET_ORIGIN) {
+    subscribers.add(handlers)
+    const s = ensureSocket()
+    if (s?.connected) {
+      handlers.onConnectionChange?.(true)
+    } else if (!s) {
       handlers.onConnectionChange?.(false)
-
-      return
     }
-
-    if (socket?.connected) {
-      return
-    }
-
-    socket = io(`${CHAT_SOCKET_ORIGIN}/chat`, {
-      transports: ['websocket'],
-      auth: { token }
-    })
-    socket.on('connect', () => handlers.onConnectionChange?.(true))
-    socket.on('disconnect', () => handlers.onConnectionChange?.(false))
-    socket.on('chat.event', (payload: Record<string, unknown>) => {
-      const convId = String(payload.conversationId ?? '')
-      const type = String(payload.type ?? '')
-
-      if (type === 'message.created' && payload.message) {
-        const item = payload.message as MessageSyncItem
-
-        if (joinedConversationId === convId) {
-          handlersRef?.onSyncItem?.(item, joinedMemberParticipantId)
-        } else {
-          preJoinBuffer.push({ type: 'message.created', conversationId: convId, item })
-        }
-      }
-
-      if (type === 'timeline.updated' && payload.timeline) {
-        const timeline = payload.timeline as { upToSeq: string }
-
-        if (joinedConversationId === convId) {
-          handlersRef?.onTimelineUpdated?.(convId, timeline.upToSeq)
-        } else {
-          preJoinBuffer.push({
-            type: 'timeline.updated',
-            conversationId: convId,
-            upToSeq: timeline.upToSeq
-          })
-        }
-      }
-
-      if (type === 'message.deleted' && payload.deletedMessage) {
-        const deleted = payload.deletedMessage as { id?: string }
-        const messageId = String(deleted.id ?? '')
-        const eventId = payload.eventId != null ? String(payload.eventId) : undefined
-        if (!messageId) return
-
-        if (joinedConversationId === convId) {
-          handlersRef?.onMessageDeleted?.(convId, messageId, eventId)
-        } else {
-          preJoinBuffer.push({
-            type: 'message.deleted',
-            conversationId: convId,
-            messageId,
-            eventId
-          })
-        }
-      }
-    })
   },
-  disconnect() {
-    socket?.disconnect()
-    socket = null
-    handlersRef = null
-    joinedConversationId = null
-    joinedMemberParticipantId = null
-    preJoinBuffer.length = 0
+  disconnect(handlers) {
+    if (handlers) {
+      subscribers.delete(handlers)
+    } else {
+      subscribers.clear()
+    }
+
+    if (subscribers.size === 0) {
+      teardownSocket()
+    }
   },
   reconnect() {
-    const h = handlersRef
     const conv = joinedConversationId
-    socket?.disconnect()
-    socket = null
-    joinedConversationId = null
-    joinedMemberParticipantId = null
-    preJoinBuffer.length = 0
-    if (h) {
-      this.connect(h)
-      if (conv) void this.joinConversation(conv)
-    }
+    teardownSocket()
+    if (subscribers.size === 0) return
+
+    ensureSocket()
+    if (conv) void this.joinConversation(conv)
   },
-  joinConversation(conversationId) {
-    return new Promise(resolve => {
-      if (!socket) {
-        resolve({ memberParticipantId: null })
+  async joinConversation(conversationId) {
+    const s = ensureSocket()
+    if (!s) {
+      return { memberParticipantId: null }
+    }
 
-        return
+    const connected = await waitUntilConnected()
+    if (!connected || !socket) {
+      return { memberParticipantId: null }
+    }
+
+    const attemptJoin = () =>
+      new Promise<{ ok: boolean; memberParticipantId: string | null }>(resolve => {
+        const timer = setTimeout(() => {
+          resolve({ ok: false, memberParticipantId: null })
+        }, 8_000)
+
+        socket!.emit(
+          'conversation.join',
+          { conversationId },
+          (
+            ack: {
+              conversationId?: string
+              memberParticipantId?: string | null
+              status?: string
+            } | null
+          ) => {
+            clearTimeout(timer)
+            // Success ack always includes conversationId; memberParticipantId may be null.
+            if (!ack?.conversationId || ack.status === 'error') {
+              resolve({ ok: false, memberParticipantId: null })
+              return
+            }
+            const memberParticipantId = ack.memberParticipantId ?? null
+            joinedConversationId = conversationId
+            joinedMemberParticipantId = memberParticipantId
+            forEachSubscriber(h =>
+              h.memberParticipantId?.(conversationId, memberParticipantId ?? '')
+            )
+            flushBuffer(conversationId, memberParticipantId)
+            resolve({ ok: true, memberParticipantId })
+          }
+        )
+      })
+
+    let result = await attemptJoin()
+    if (!result.ok) {
+      await new Promise(r => setTimeout(r, 200))
+      if (socket?.connected) {
+        result = await attemptJoin()
       }
+    }
 
-      socket.emit(
-        'conversation.join',
-        { conversationId },
-        (ack: { memberParticipantId?: string | null }) => {
-          const memberParticipantId = ack?.memberParticipantId ?? null
-          joinedConversationId = conversationId
-          joinedMemberParticipantId = memberParticipantId
-          handlersRef?.memberParticipantId?.(conversationId, memberParticipantId ?? '')
-          flushBuffer(conversationId, memberParticipantId)
-          resolve({ memberParticipantId })
-        }
-      )
-    })
+    return { memberParticipantId: result.memberParticipantId }
   },
   leaveConversation(conversationId) {
     socket?.emit('conversation.leave', { conversationId })

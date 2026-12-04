@@ -6,7 +6,19 @@ export type MessageOriginType = 'IMPORT' | 'LIVE'
 
 export type MessageAction = 'PIN' | 'LIKE' | 'FAVORITE'
 
-export type BuiltinStatusCode = 'IMPORTANT' | 'WARNING' | 'QUESTION' | 'TODO'
+export type BuiltinStatusCode = 'IMPORTANT' | 'WARNING' | 'QUESTION' | 'TODO' | 'WISH'
+
+/** Marks accepted by GET .../marked-messages?mark= (actions + statuses, OR). */
+export type MarkFilterCode = MessageAction | BuiltinStatusCode
+
+/** Default OR set when `mark` is omitted. */
+export const DEFAULT_MARKED_MESSAGE_MARKS: MarkFilterCode[] = [
+  'IMPORTANT',
+  'TODO',
+  'FAVORITE',
+  'LIKE',
+  'WISH'
+]
 
 export type MessageSegment =
   | { type: 'text'; raw: string; text: string }
@@ -81,6 +93,20 @@ export type ListTimelineMessagesParams = {
   participantId?: string
   action?: MessageAction
   status?: string
+}
+
+export type ListMarkedMessagesParams = {
+  conversationId: string
+  /** Comma-joined or array; omit for server default (IMPORTANT∪TODO∪FAVORITE∪LIKE∪WISH). */
+  mark?: string | Array<MarkFilterCode | string>
+  limit?: number
+  direction?: 'older' | 'newer'
+  cursor?: string
+  snapshotToken?: string | null
+  fromDate?: string
+  toDate?: string
+  displayTimezone?: string
+  participantId?: string
 }
 
 export type TimelineMessagesPage = {
@@ -392,6 +418,7 @@ export type ChatV1Api = {
   listMessages: (params: ListTimelineMessagesParams) => Promise<TimelineMessagesPage>
   getMessageContext: (params: MessageContextParams) => Promise<MessageContextPage>
   listPinnedMessages: (conversationId: string, displayTimezone?: string) => Promise<TimelineMessage[]>
+  listMarkedMessages: (params: ListMarkedMessagesParams) => Promise<TimelineMessagesPage>
   getTimelineDays: (conversationId: string, displayTimezone?: string) => Promise<TimelineDay[]>
   sendLiveMessage: (input: SendLiveMessageInput) => Promise<TimelineMessage>
   uploadMessageImage: (conversationId: string, file: File) => Promise<ChatMessageImageUpload>
@@ -452,7 +479,8 @@ export type ChatSocketHandlers = {
 
 export type ChatSocket = {
   connect: (handlers: ChatSocketHandlers) => void
-  disconnect: () => void
+  /** Pass the same handlers object from connect() so other subscribers keep the socket. */
+  disconnect: (handlers?: ChatSocketHandlers) => void
   /** Re-handshake with latest chat token (after session refresh). */
   reconnect: () => void
   joinConversation: (

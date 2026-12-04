@@ -14,7 +14,8 @@ export const MOCK_STATUS_DEFINITIONS: MessageStatusDefinition[] = [
   { code: 'IMPORTANT', label: '重要', tone: 'error', sortOrder: 1 },
   { code: 'WARNING', label: '注意', tone: 'warning', sortOrder: 2 },
   { code: 'QUESTION', label: '疑问', tone: 'info', sortOrder: 3 },
-  { code: 'TODO', label: '待办', tone: 'default', sortOrder: 4 }
+  { code: 'TODO', label: '待办', tone: 'default', sortOrder: 4 },
+  { code: 'WISH', label: '许愿', tone: 'info', sortOrder: 5 }
 ]
 
 export const MOCK_CONVERSATIONS: ConversationListItem[] = [

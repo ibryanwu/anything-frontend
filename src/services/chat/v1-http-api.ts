@@ -20,6 +20,7 @@ import type {
   EmojiDictionary,
   ImportBatch,
   ImportBatchPreview,
+  ListMarkedMessagesParams,
   ListTimelineMessagesParams,
   MessageComment,
   MessageStatusDefinition,
@@ -118,6 +119,38 @@ return Array.isArray(data) ? data : data.items
       ...m,
       comments: normalizeMessageComments(m.comments)
     }))
+  },
+
+  async listMarkedMessages(params: ListMarkedMessagesParams) {
+    const { conversationId, mark, ...rest } = params
+    const markParam = Array.isArray(mark) ? mark.join(',') : mark
+    const data = await chatV1Get<TimelineMessagesPage | TimelineMessagesPage['items']>(
+      `/conversations/${conversationId}/marked-messages`,
+      {
+        params: {
+          ...rest,
+          ...(markParam ? { mark: markParam } : {})
+        }
+      }
+    )
+    const withComments = (items: TimelineMessage[]) =>
+      items.map(m => ({
+        ...m,
+        comments: normalizeMessageComments(m.comments)
+      }))
+
+    if (Array.isArray(data)) {
+      return { items: withComments(data), pageInfo: {} }
+    }
+    if ('items' in data) {
+      return { ...data, items: withComments(data.items) }
+    }
+    const { items, pageInfo } = paginatedItems(data as { items: TimelineMessagesPage['items'] })
+
+    return {
+      items: withComments(items),
+      pageInfo: pageInfo as TimelineMessagesPage['pageInfo']
+    }
   },
 
   async getTimelineDays(conversationId, displayTimezone) {

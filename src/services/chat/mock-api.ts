@@ -8,16 +8,18 @@ import {
   MOCK_STATUS_DEFINITIONS,
   MOCK_TIMELINE_DAYS
 } from './mock-data'
-import type {
-  ChatSession,
-  ChatV1Api,
-  ConversationListItem,
-  ImportBatch,
-  ListTimelineMessagesParams,
-  MessageAction,
-  MessageSyncParams,
-  SendLiveMessageInput,
-  TimelineMessage
+import {
+  DEFAULT_MARKED_MESSAGE_MARKS,
+  type ChatSession,
+  type ChatV1Api,
+  type ConversationListItem,
+  type ImportBatch,
+  type ListMarkedMessagesParams,
+  type ListTimelineMessagesParams,
+  type MessageAction,
+  type MessageSyncParams,
+  type SendLiveMessageInput,
+  type TimelineMessage
 } from './types'
 
 const delay = (ms = 200) => new Promise(resolve => setTimeout(resolve, ms))
@@ -182,10 +184,65 @@ return {
     )
   },
 
+  async listMarkedMessages(params: ListMarkedMessagesParams) {
+    await delay()
+    const markRaw = Array.isArray(params.mark)
+      ? params.mark
+      : params.mark
+        ? params.mark
+            .split(',')
+            .map(s => s.trim())
+            .filter(Boolean)
+        : [...DEFAULT_MARKED_MESSAGE_MARKS]
+    const marks = new Set(markRaw.map(m => String(m).toUpperCase()))
+
+    const all = [...(messagesStore[params.conversationId] ?? [])].sort(
+      (a, b) => Number(a.timelineSeq) - Number(b.timelineSeq)
+    )
+    const dateFiltered = filterByDate(all, params.fromDate, params.toDate)
+    const filtered = dateFiltered.filter(m => {
+      if (marks.has('PIN') && m.annotations.pinned) return true
+      if (marks.has('LIKE') && m.annotations.liked) return true
+      if (marks.has('FAVORITE') && m.annotations.favorited) return true
+
+      return m.annotations.statuses.some(s => marks.has(s.toUpperCase()))
+    })
+
+    const limit = params.limit ?? 50
+    let items: TimelineMessage[]
+    if (params.cursor) {
+      const idx = filtered.findIndex(m => m.id === params.cursor)
+      if (params.direction === 'older' && idx >= 0) {
+        items = filtered.slice(Math.max(0, idx - limit), idx)
+      } else if (params.direction === 'newer' && idx >= 0) {
+        items = filtered.slice(idx + 1, idx + 1 + limit)
+      } else {
+        items = filtered.slice(-limit)
+      }
+    } else {
+      items = filtered.slice(-limit)
+    }
+
+    const hasOlder = items.length > 0 && filtered[0]?.id !== items[0]?.id
+    const hasNewer =
+      items.length > 0 && filtered[filtered.length - 1]?.id !== items[items.length - 1]?.id
+
+    return {
+      items: withEmbeddedComments(items),
+      pageInfo: {
+        olderCursor: items[0]?.id ?? null,
+        newerCursor: items[items.length - 1]?.id ?? null,
+        hasOlder,
+        hasNewer,
+        snapshotToken: params.snapshotToken ?? `snap-${params.conversationId}-marked`
+      }
+    }
+  },
+
   async getTimelineDays(conversationId) {
     await delay()
-    
-return MOCK_TIMELINE_DAYS[conversationId] ?? []
+
+    return MOCK_TIMELINE_DAYS[conversationId] ?? []
   },
 
   async uploadMessageImage(conversationId, file) {

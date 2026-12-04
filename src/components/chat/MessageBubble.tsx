@@ -8,6 +8,7 @@ import Typography from '@mui/material/Typography'
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline'
 import FavoriteIcon from '@mui/icons-material/Favorite'
 
+import CandleIcon from './CandleIcon'
 import MessageContent from './MessageContent'
 import MessageAnnotationsBar from './MessageAnnotationsBar'
 import MessageCommentsPreview from './MessageCommentsPreview'
@@ -17,7 +18,11 @@ import { formatMessageMetaTime } from '@/lib/chat/format-message-time'
 import type { MessageGroupMeta } from '@/lib/chat/message-grouping'
 import { CHAT_UI } from '@/components/chat/chat-ui-tokens'
 import { CHAT_C } from '@/components/chat/chat-color-vars'
-import { likeHeartOnBubbleSx, likedBubbleBorderSx } from '@/components/chat/chat-like-heart-styles'
+import {
+  likeHeartOnBubbleSx,
+  likedBubbleBorderSx,
+  wishCandleOnBubbleSx
+} from '@/components/chat/chat-like-heart-styles'
 import { bubbleHighlightSx } from '@/components/chat/chat-bubble-highlight'
 
 type Props = {
@@ -85,7 +90,7 @@ export default function MessageBubble({
   const showAnnotationIcons =
     message.annotations.pinned ||
     message.annotations.favorited ||
-    message.annotations.statuses.length > 0 ||
+    message.annotations.statuses.some(code => code !== 'WISH') ||
     (!showFooter && message.annotations.commentCount > 0)
 
   const openMenu = useCallback(() => {
@@ -127,6 +132,7 @@ export default function MessageBubble({
     : CHAT_UI.intraGroupGap
 
   const isImportant = message.annotations.statuses.includes('IMPORTANT')
+  const isWish = message.annotations.statuses.includes('WISH')
   const bubbleBg = isImportant ? CHAT_C.bubbleImportantBg : mine ? CHAT_C.primary : CHAT_C.surface
   const bubbleFg = isImportant ? CHAT_C.bubbleImportantFg : mine ? CHAT_C.onPrimary : CHAT_C.text
   const bubbleShadow = isImportant
@@ -144,7 +150,9 @@ export default function MessageBubble({
         flexDirection: 'column',
         alignItems: mine ? 'flex-end' : 'flex-start',
         flexShrink: 0,
-        minWidth: 0
+        minWidth: 0,
+        overflow: 'visible',
+        ...(isWish ? { mt: 0.75 } : {})
       }}
     >
         {message._clientFailed ? (
@@ -163,6 +171,7 @@ export default function MessageBubble({
           }}
           sx={{
             position: 'relative',
+            overflow: 'visible',
             px: `${CHAT_UI.bubblePadX}px`,
             py: `${CHAT_UI.bubblePadY}px`,
             borderRadius: bubbleRadius,
@@ -188,6 +197,11 @@ export default function MessageBubble({
           {message.annotations.liked ? (
             <Box component='span' aria-label='已赞' sx={likeHeartOnBubbleSx(mine)}>
               <FavoriteIcon aria-hidden />
+            </Box>
+          ) : null}
+          {isWish ? (
+            <Box component='span' aria-label='许愿' sx={wishCandleOnBubbleSx(mine)}>
+              <CandleIcon size={60} aria-hidden />
             </Box>
           ) : null}
           <MessageContent

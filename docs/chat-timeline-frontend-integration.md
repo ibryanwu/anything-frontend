@@ -201,7 +201,7 @@
   → OWNER 创建会话、参与者、别名（可与导入共用）
   → OWNER 邀请 MEMBER（POST /members）
   → 双方 PATCH /members/me 绑定各自 participantId（发 LIVE 前必填）
-  →（可选）OWNER 走导入流程写入 IMPORT 消息
+  →（可选）会话成员走导入流程写入 IMPORT 消息
   → 双方：Socket.IO 连接 → conversation.join
   → message-sync 按 afterSeq 对齐 → 监听 chat.event
   → POST /messages 发 LIVE；离线/丢包用 message-sync 补洞
@@ -274,7 +274,7 @@
 |---|---|---|
 | 读 Timeline / 搜索 / 标注 / 评论 / sync | ✓ | ✓ |
 | 发 LIVE 消息 | ✓（需先 `/members/me` 绑定） | ✓（同上） |
-| 导入 / review / confirm | ✓ | ✗ |
+| 导入 / review / confirm | ✓ | ✓ |
 | 邀请 / 移除成员、改参与者与别名 | ✓ | ✗ |
 
 同一 `participantId` 同时只能绑定一名成员；冲突 → `409 ALIAS_CONFLICT`。
@@ -291,7 +291,7 @@
 
 | 项 | 说明 |
 |---|---|
-| 配置 | 业务 `POST /users/update` 等接口维护 `chatImportName`（每用户一个导入名，如 `AA`） |
+| 配置 | 业务 `POST /users/update` 等接口维护 `chatImportName`；**单段**如 `AA`，或多段 **英文/中文逗号** 分隔如 `张三,小张,张三老师`（同一用户各段均映射到其人；**不同用户**规范化后不得重复同一名，否则 `SENDER_USER_AMBIGUOUS`） |
 | 成员 | 用户须为本会话成员且 `participantId` 非空；`GET /conversations/:id/members` 返回 `chatImportName`、`displayName`、`email` |
 | 失败 | 无法匹配时 preview `canConfirm=false`，issue 含 `UNMAPPED_PARTICIPANT` / `SENDER_USER_AMBIGUOUS` / `PARTICIPANT_USER_NOT_BOUND`；修正后 `reparse` |
 | UI | 顶栏「导入」按钮与弹窗流程见 [chat-conversation-import-frontend.md](./chat-conversation-import-frontend.md) |
@@ -556,16 +556,40 @@ revision 冲突 → `409 REVISION_CONFLICT`，刷新 preview 后重试。
 | PUT | `/conversations/:id/messages/:messageId/statuses/:statusCode` | 添加状态 |
 | DELETE | 同上 | 移除状态 |
 | GET | `/conversations/:id/pinned-messages` | 置顶列表（完整消息，不分页） |
+| GET | `/conversations/:id/marked-messages` | 按标记过滤（重要/待办/收藏/点赞/许愿等，OR） |
 | GET | `/message-status-definitions` | 状态字典 |
 
 `action` 取值：`PIN` | `LIKE` | `FAVORITE`  
-内置 `statusCode`：`IMPORTANT` | `WARNING` | `QUESTION` | `TODO`
+内置 `statusCode`：`IMPORTANT` | `WARNING` | `QUESTION` | `TODO` | `WISH`（许愿）
 
 注意：
 
 - 单会话 PIN 上限 20；超出 → `422 PIN_LIMIT_EXCEEDED`。
 - 重复 PUT 同一动作应视为幂等成功。
 - 状态可多选；以字典接口的 `tone` / `sortOrder` 渲染标签样式。
+- **许愿**：`PUT/DELETE .../statuses/WISH`；成功后 `annotations.statuses` 含 `"WISH"`。
+
+### 7.1 标记消息过滤
+
+`GET /conversations/:id/marked-messages`
+
+把带「重要 / 待办 / 收藏 / 点赞 / 许愿」等标记的消息筛出来（**任意命中即可**，OR）。
+
+| 参数 | 说明 |
+|---|---|
+| `mark` | 逗号分隔；可混用动作与状态。默认 `IMPORTANT,TODO,FAVORITE,LIKE,WISH` |
+| `limit` / `direction` / `cursor` / `snapshotToken` | 与 §6.1 时间线分页相同 |
+| `fromDate` / `toDate` / `displayTimezone` / `participantId` | 可选附加过滤 |
+
+与时间线 `?action=&status=` 的区别：时间线是 **action 组 AND status 组**；本接口是 **所有 mark 之间 OR**。
+
+示例：
+
+- 默认：`GET .../marked-messages` → 重要 ∪ 待办 ∪ 收藏 ∪ 点赞 ∪ 许愿
+- 只要许愿与收藏：`GET .../marked-messages?mark=WISH,FAVORITE`
+- 只要点赞：`GET .../marked-messages?mark=LIKE`
+
+响应形状与 `GET .../messages` 相同（含 `items`、`pageInfo`）。
 
 `annotations` 示例：
 

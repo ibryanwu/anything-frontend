@@ -4,11 +4,14 @@ import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { chatApi, chatSocket } from '@/services/chat'
-import type { ConversationDetail, TimelineMessage } from '@/services/chat'
+import type { ChatSocketHandlers, ConversationDetail, TimelineMessage } from '@/services/chat'
 import { buildParticipantLookup, syncItemToTimeline } from '@/lib/chat/timeline-from-sync'
+import { readConfirmedAfterSeq, writeConfirmedAfterSeq } from '@/lib/chat/confirmed-after-seq'
 import { chatKeys, removeHiddenMessageFromCaches } from './use-chat-queries'
-import { getDisplayTimezone } from '@/lib/chat/display-timezone'
-import { patchChatConnectionStatus, resetChatConnectionStatus, setConversationConnection } from '@/lib/chat/connection-status'
+import { patchChatConnectionStatus, setConversationConnection } from '@/lib/chat/connection-status'
+
+/** Gaps larger than one sync page belong to Timeline history, not the live window. */
+const LIVE_SYNC_APPLY_MAX_GAP = 100
 
 function mergeMessages(existing: TimelineMessage[], incoming: TimelineMessage[]): TimelineMessage[] {
   const map = new Map<string, TimelineMessage>()
@@ -38,12 +41,11 @@ export function useConversationRealtime(
   const queryClient = useQueryClient()
   const memberParticipantIdRef = useRef<string | null>(null)
   const syncedRef = useRef(false)
+  const confirmedAfterSeqRef = useRef('0')
   const seenDeletedEventIdsRef = useRef(new Set<string>())
   const onMessageDeletedRef = useRef(options?.onMessageDeleted)
   onMessageDeletedRef.current = options?.onMessageDeleted
   const [synced, setSynced] = useState(false)
-  const displayTimezone = getDisplayTimezone()
-  const filterKey = `${displayTimezone}::`
 
   useEffect(() => {
     if (!conversationId) return
@@ -51,6 +53,7 @@ export function useConversationRealtime(
     let cancelled = false
     const pendingBeforeSync: TimelineMessage[] = []
     seenDeletedEventIdsRef.current = new Set()
+    confirmedAfterSeqRef.current = readConfirmedAfterSeq(conversationId)
 
     setConversationConnection(conversationId, {
       socketConnected: false,
@@ -60,18 +63,29 @@ export function useConversationRealtime(
     const applyMessages = (incoming: TimelineMessage[]) => {
       if (incoming.length === 0) return
 
-      queryClient.setQueryData(chatKeys.timeline(conversationId, filterKey), (old: unknown) => {
-        if (!old || typeof old !== 'object') return old
-        const data = old as { pages: Array<{ items: TimelineMessage[] }> }
-        if (!data.pages?.length) return old
-        const lastIdx = data.pages.length - 1
-        const last = data.pages[lastIdx]
-        const pages = [...data.pages]
+      // Patch every timeline cache for this conversation (any date-filter key).
+      queryClient.setQueriesData(
+        { queryKey: ['chat', 'timeline', conversationId] },
+        (old: unknown) => {
+          // Live / sync items belong on the newest page (pages[0]); older scroll pages are pages[1+].
+          if (!old || typeof old !== 'object') {
+            return { pages: [{ items: incoming }], pageParams: [undefined] }
+          }
+          const data = old as {
+            pages: Array<{ items: TimelineMessage[] }>
+            pageParams?: unknown[]
+          }
+          if (!data.pages?.length) {
+            return { pages: [{ items: incoming }], pageParams: [undefined] }
+          }
+          const pages = [...data.pages]
+          const newest = pages[0]
 
-        pages[lastIdx] = { ...last, items: mergeMessages(last.items, incoming) }
+          pages[0] = { ...newest, items: mergeMessages(newest.items, incoming) }
 
-        return { ...data, pages }
-      })
+          return { ...data, pages }
+        }
+      )
     }
 
     const participantLookup = (): ReturnType<typeof buildParticipantLookup> => {
@@ -89,7 +103,53 @@ export function useConversationRealtime(
       applyMessages(messages)
     }
 
-    chatSocket.connect({
+    const commitConfirmed = (seq: string) => {
+      confirmedAfterSeqRef.current = seq
+      writeConfirmedAfterSeq(conversationId, seq)
+    }
+
+    /**
+     * Align message-sync cursor to the server horizon.
+     * - Cold start (no local cursor): jump to horizon; Timeline owns history UI.
+     * - Warm start: page and apply only the live-edge gap into the newest timeline page.
+     */
+    const catchUpFromConfirmed = async (stopAtSeq?: string) => {
+      let afterSeq = confirmedAfterSeqRef.current
+      const coldStart = afterSeq === '0'
+      let hasMore = true
+      let horizon = afterSeq
+
+      while (hasMore && !cancelled) {
+        const page = await chatApi.messageSync({ conversationId, afterSeq, limit: 100 })
+
+        horizon = page.pageInfo.syncHorizonSeq
+        const target = stopAtSeq ?? horizon
+        const gap = Number(target) - Number(afterSeq)
+
+        if (coldStart || gap > LIVE_SYNC_APPLY_MAX_GAP) {
+          // Skip hydrating history via sync — newest page comes from GET /messages.
+          if (!coldStart) {
+            void queryClient.invalidateQueries({ queryKey: ['chat', 'timeline', conversationId] })
+          }
+          afterSeq = target
+          hasMore = false
+          break
+        }
+
+        enrichAndApply(page.items)
+        afterSeq = page.pageInfo.nextAfterSeq
+        hasMore = page.pageInfo.hasMore
+        if (Number(afterSeq) >= Number(target)) break
+      }
+
+      if (!cancelled) {
+        commitConfirmed(afterSeq)
+      }
+
+      return { afterSeq, horizon }
+    }
+
+    const handlers: ChatSocketHandlers = {
       onConnectionChange: connected => {
         if (cancelled) return
         setConversationConnection(conversationId, {
@@ -110,21 +170,22 @@ export function useConversationRealtime(
 
         if (!syncedRef.current) pendingBeforeSync.push(msg)
         else applyMessages([msg])
+
+        const seq = Number(item.timelineSeq)
+        if (Number.isFinite(seq) && seq > Number(confirmedAfterSeqRef.current)) {
+          commitConfirmed(String(seq))
+        }
       },
       onTimelineUpdated: async (cid, upToSeq) => {
         if (cancelled || cid !== conversationId) return
         patchChatConnectionStatus({ phase: 'syncing' })
-        let afterSeq = '0'
-        let hasMore = true
 
-        while (hasMore && !cancelled) {
-          const page = await chatApi.messageSync({ conversationId, afterSeq, limit: 100 })
+        // History / import bulk belongs on Timeline; refresh latest page instead of sync-dump.
+        void queryClient.invalidateQueries({ queryKey: ['chat', 'timeline', conversationId] })
+        void queryClient.invalidateQueries({ queryKey: ['chat', 'timeline-days', conversationId] })
 
-          enrichAndApply(page.items)
-          afterSeq = page.pageInfo.nextAfterSeq
-          hasMore = page.pageInfo.hasMore
-          if (Number(afterSeq) >= Number(upToSeq)) break
-        }
+        await catchUpFromConfirmed(upToSeq)
+
         if (!cancelled) {
           patchChatConnectionStatus({ phase: syncedRef.current ? 'synced' : 'connected' })
         }
@@ -138,7 +199,9 @@ export function useConversationRealtime(
         removeHiddenMessageFromCaches(queryClient, conversationId, messageId)
         onMessageDeletedRef.current?.(messageId)
       }
-    })
+    }
+
+    chatSocket.connect(handlers)
 
     void (async () => {
       const join = await chatSocket.joinConversation(conversationId)
@@ -153,48 +216,32 @@ export function useConversationRealtime(
 
       patchChatConnectionStatus({ phase: 'syncing' })
 
-      const lookup = buildParticipantLookup(detail.participants)
-      let afterSeq = '0'
-      let hasMore = true
-      let horizon = '0'
-
-      while (hasMore && !cancelled) {
-        const page = await chatApi.messageSync({ conversationId, afterSeq, limit: 100 })
-
-        horizon = page.pageInfo.syncHorizonSeq
-        const collected = page.items.map(item =>
-          syncItemToTimeline(item, memberParticipantIdRef.current, lookup)
-        )
-
-        applyMessages(collected)
-        afterSeq = page.pageInfo.nextAfterSeq
-        hasMore = page.pageInfo.hasMore
-      }
+      const { afterSeq, horizon } = await catchUpFromConfirmed()
 
       if (pendingBeforeSync.length) {
         applyMessages(pendingBeforeSync)
       }
 
-      if (!cancelled && Number(afterSeq) >= Number(horizon)) {
+      // Always leave buffering mode after the initial sync attempt so later
+      // chat.event messages are applied (horizon miss must not mute realtime).
+      if (!cancelled) {
         syncedRef.current = true
         setSynced(true)
-        patchChatConnectionStatus({ phase: 'synced' })
-      } else if (!cancelled) {
-        patchChatConnectionStatus({ phase: 'connected' })
+        patchChatConnectionStatus({
+          phase: Number(afterSeq) >= Number(horizon) ? 'synced' : 'connected'
+        })
       }
     })()
 
     return () => {
       cancelled = true
       chatSocket.leaveConversation(conversationId)
-      chatSocket.disconnect()
+      chatSocket.disconnect(handlers)
       syncedRef.current = false
       setSynced(false)
       memberParticipantIdRef.current = null
-      resetChatConnectionStatus()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- conversation scoped
-  }, [conversationId, filterKey])
+  }, [conversationId, queryClient])
 
   return { synced }
 }

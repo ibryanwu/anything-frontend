@@ -37,6 +37,8 @@ export const chatKeys = {
     ['chat', 'timeline', conversationId, filterKey] as const,
   timelineDays: (conversationId: string, tz: string) => ['chat', 'timeline-days', conversationId, tz] as const,
   pinned: (conversationId: string, tz: string) => ['chat', 'pinned', conversationId, tz] as const,
+  marked: (conversationId: string, filterKey: string) =>
+    ['chat', 'marked', conversationId, filterKey] as const,
   statusDefinitions: ['chat', 'status-definitions'] as const,
   emojiDictionary: (version: string, sourcePlatform?: string) =>
     ['chat', 'emoji-dictionary', version, sourcePlatform ?? ''] as const,
@@ -146,6 +148,43 @@ export function usePinnedMessages(conversationId: string) {
   })
 }
 
+export type MarkedMessagesFilter = {
+  /** Omit / empty → server default OR set. */
+  marks?: string[] | null
+  fromDate?: string
+  toDate?: string
+  enabled?: boolean
+}
+
+export function useMarkedMessages(conversationId: string, filter: MarkedMessagesFilter = {}) {
+  const displayTimezone = getDisplayTimezone()
+  const markKey = filter.marks?.length ? [...filter.marks].sort().join(',') : 'default'
+  const filterKey = `${displayTimezone}:${filter.fromDate ?? ''}:${filter.toDate ?? ''}:${markKey}`
+
+  return useInfiniteQuery({
+    queryKey: chatKeys.marked(conversationId, filterKey),
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) => {
+      const page = await chatApi.listMarkedMessages({
+        conversationId,
+        limit: 50,
+        displayTimezone,
+        fromDate: filter.fromDate,
+        toDate: filter.toDate,
+        mark: filter.marks?.length ? filter.marks : undefined,
+        ...(pageParam ? { cursor: pageParam, direction: 'older' as const } : {})
+      })
+
+      return page
+    },
+    getNextPageParam: lastPage =>
+      lastPage.pageInfo.hasOlder && lastPage.pageInfo.olderCursor
+        ? lastPage.pageInfo.olderCursor
+        : undefined,
+    enabled: chatAuthEnabled() && Boolean(conversationId) && (filter.enabled ?? true)
+  })
+}
+
 export type SendLiveMessagePayload =
   | string
   | {
@@ -175,15 +214,19 @@ export function useSendLiveMessage(conversationId: string) {
     onSuccess: rawMessage => {
       const message = alignTimelineMessageDisplay(rawMessage, displayTimezone)
       queryClient.setQueryData(chatKeys.timeline(conversationId, filterKey), (old: unknown) => {
-        if (!old || typeof old !== 'object') return old
+        if (!old || typeof old !== 'object') {
+          return { pages: [{ items: [message] }], pageParams: [undefined] }
+        }
         const data = old as { pages: Array<{ items: import('@/services/chat').TimelineMessage[] }> }
-        if (!data.pages?.length) return old
+        if (!data.pages?.length) {
+          return { pages: [{ items: [message] }], pageParams: [undefined] }
+        }
         const pages = [...data.pages]
-        const last = pages[pages.length - 1]
+        const newest = pages[0]
 
-        pages[pages.length - 1] = {
-          ...last,
-          items: [...last.items.filter(m => m.id !== message.id), message].sort(
+        pages[0] = {
+          ...newest,
+          items: [...newest.items.filter(m => m.id !== message.id), message].sort(
             (a, b) =>
               a.sentAt.localeCompare(b.sentAt) ||
               Number(a.timelineSeq) - Number(b.timelineSeq)
@@ -333,6 +376,7 @@ export function useMessageAction(conversationId: string) {
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: chatKeys.timeline(conversationId, filterKey) })
     void queryClient.invalidateQueries({ queryKey: chatKeys.pinned(conversationId, displayTimezone) })
+    void queryClient.invalidateQueries({ queryKey: ['chat', 'marked', conversationId] })
   }
 
   const setAction = useMutation({
@@ -391,6 +435,23 @@ export function removeHiddenMessageFromCaches(
       if (!Array.isArray(old)) return old
 
       return (old as import('@/services/chat').TimelineMessage[]).filter(m => m.id !== messageId)
+    }
+  )
+
+  queryClient.setQueriesData(
+    { queryKey: ['chat', 'marked', conversationId] },
+    (old: unknown) => {
+      if (!old || typeof old !== 'object') return old
+      const data = old as { pages: Array<{ items: import('@/services/chat').TimelineMessage[] }> }
+      if (!data.pages?.length) return old
+
+      return {
+        ...data,
+        pages: data.pages.map(page => ({
+          ...page,
+          items: page.items.filter(m => m.id !== messageId)
+        }))
+      }
     }
   )
 

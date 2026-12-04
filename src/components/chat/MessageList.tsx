@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import Box from '@mui/material/Box'
 import CircularProgress from '@mui/material/CircularProgress'
 import Button from '@mui/material/Button'
+import type { SxProps, Theme } from '@mui/material/styles'
 
 import DayDivider from './DayDivider'
 import MessageBubble from './MessageBubble'
@@ -39,6 +40,8 @@ type Props = {
   scrollToDateKey?: string | null
   emojiLookup?: (emojiKey: string) => string | null
   onEmojiDictionaryStale?: (version: string) => void
+  /** Override / extend the list shell (e.g. clear wallpaper for a parent background). */
+  shellSx?: SxProps<Theme>
 }
 
 export default function MessageList({
@@ -57,7 +60,8 @@ export default function MessageList({
   onRetry,
   scrollToDateKey,
   emojiLookup,
-  onEmojiDictionaryStale
+  onEmojiDictionaryStale,
+  shellSx
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
@@ -249,16 +253,18 @@ export default function MessageList({
     scrollToEnd
   ])
 
+  const shell = { ...messageListShellSx, ...shellSx } as typeof messageListShellSx
+
   if (loading) {
     return (
-      <Box className='flex items-center justify-center' sx={messageListShellSx}>
+      <Box className='flex items-center justify-center' sx={shell}>
         <CircularProgress size={28} sx={{ color: CHAT_C.primary }} />
       </Box>
     )
   }
 
   return (
-    <Box sx={messageListShellSx}>
+    <Box sx={shell}>
       <Box
         ref={scrollRef}
         component='div'

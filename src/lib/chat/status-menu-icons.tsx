@@ -10,6 +10,7 @@ import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined'
 import CircleIcon from '@mui/icons-material/Circle'
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked'
 
+import CandleIcon from '@/components/chat/CandleIcon'
 import { CHAT_C } from '@/components/chat/chat-color-vars'
 
 const sm = 'small' as const
@@ -25,6 +26,8 @@ export function statusAnnotationColor(code: string, tone?: string): string {
       return CHAT_C.info
     case 'TODO':
       return CHAT_C.success
+    case 'WISH':
+      return CHAT_C.primaryText
     default:
       break
   }
@@ -63,6 +66,11 @@ export function statusMenuIcons(code: string): { icon: ReactNode; activeIcon: Re
       return {
         icon: <CheckCircleOutlineIcon fontSize={sm} />,
         activeIcon: <CheckCircleIcon fontSize={sm} />
+      }
+    case 'WISH':
+      return {
+        icon: <CandleIcon size={20} sx={{ opacity: 0.85 }} />,
+        activeIcon: <CandleIcon size={20} />
       }
     default:
       return {

@@ -38,7 +38,8 @@ function StatusIcon({
       sx={{
         ...iconWrapSx,
         color,
-        '& .MuiSvgIcon-root': { fontSize: 19 }
+        '& .MuiSvgIcon-root': { fontSize: 19 },
+        '& img': { width: 19, height: 19 }
       }}
     >
       {activeIcon}
@@ -84,6 +85,8 @@ export default function MessageAnnotationsBar({
     })
   }
   for (const code of annotations.statuses) {
+    // Wish candle is shown on the bubble itself — skip duplicate next to the time.
+    if (code === 'WISH') continue
     const def = statusDefs?.find(d => d.code === code)
     items.push({
       key: `st-${code}`,

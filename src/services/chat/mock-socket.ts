@@ -9,7 +9,7 @@ export const mockChatSocket: ChatSocket = {
     handlers = h
     handlers.onConnectionChange?.(true)
   },
-  disconnect() {
+  disconnect(_handlers?: ChatSocketHandlers) {
     handlers?.onConnectionChange?.(false)
     handlers = null
     activeConv = null

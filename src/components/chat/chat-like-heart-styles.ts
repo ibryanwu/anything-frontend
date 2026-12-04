@@ -83,6 +83,26 @@ export function likeHeartOnBubbleSx(mine: boolean): SystemStyleObject<Theme> {
   }
 }
 
+/** Wish candle badge on message bubble (avoids overlapping the liked heart). */
+export function wishCandleOnBubbleSx(mine: boolean): SystemStyleObject<Theme> {
+  return {
+    position: 'absolute',
+    // Sit just above the bubble corner without covering text.
+    top: -6,
+    [mine ? 'left' : 'right']: -44,
+    zIndex: 1,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    lineHeight: 0,
+    pointerEvents: 'none',
+    filter: mine
+      ? 'drop-shadow(0 1.5px 3px rgba(0, 0, 0, 0.35))'
+      : 'drop-shadow(0 1.5px 3px rgba(183, 110, 0, 0.4))',
+    '& img': { width: 60, height: 60 }
+  }
+}
+
 /** Pulsing border/glow on the bubble itself when liked */
 export function likedBubbleBorderSx(mine: boolean): SystemStyleObject<Theme> {
   return {

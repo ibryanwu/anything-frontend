@@ -28,8 +28,10 @@ export function collectEmojiCandidateUrls(
   pushUnique(urls, seen, resolveAssetUrl(emojiSeg.assetKey))
 
   if (emojiSeg.emojiKey && emojiLookup) {
-    const fromDict = emojiLookup(emojiSeg.emojiKey)
-    pushUnique(urls, seen, resolveAssetUrl(fromDict) ?? fromDict)
+    // Lookup already returns a display URL (CDN absolute or same-origin `/emojis/...`).
+    // Do not run resolveAssetUrl again — it would treat `/emojis/...` as an S3 key
+    // and prefix NEXT_PUBLIC_ASSETS_CDN_URL, causing ORB/403 storms on remount.
+    pushUnique(urls, seen, emojiLookup(emojiSeg.emojiKey))
   }
 
   if (emojiSeg.emojiKey) {
