@@ -14,7 +14,7 @@ import { object, minLength, string, email, pipe, nonEmpty } from 'valibot'
 import type { SubmitHandler } from 'react-hook-form'
 import type { InferInput } from 'valibot'
 
-import { APP_VERSION } from '../../../config/config'
+import { APP_VERSION } from '../../config/config'
 import type { Locale } from '@configs/i18n'
 import themeConfig from '@configs/themeConfig'
 import { getLocalizedUrl } from '@/utils/i18n'
