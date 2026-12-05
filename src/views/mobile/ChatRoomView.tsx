@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import AppBar from '@mui/material/AppBar'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
+import CircularProgress from '@mui/material/CircularProgress'
+import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
 import Tooltip from '@mui/material/Tooltip'
 import useMediaQuery from '@mui/material/useMediaQuery'
@@ -14,6 +15,7 @@ import Typography from '@mui/material/Typography'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import FilterListIcon from '@mui/icons-material/FilterList'
 import FormatListBulletedIcon from '@mui/icons-material/FormatListBulleted'
+import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined'
 import SettingsIcon from '@mui/icons-material/Settings'
 import { useParams, useRouter } from 'next/navigation'
 import { toast } from 'react-toastify'
@@ -24,9 +26,12 @@ import ConversationImportDialog, {
 } from '@/components/chat/ConversationImportDialog'
 import MessageActionSheet, { type ActionSheetMode } from '@/components/chat/MessageActionSheet'
 import MessageCommentsPanel from '@/components/chat/MessageCommentsPanel'
+import GiftEffectOverlay from '@/components/chat/GiftEffectOverlay'
 import MessageInput from '@/components/chat/MessageInput'
 import ParticipantBindBar from '@/components/chat/ParticipantBindBar'
 import ChatConnectionStatus from '@/components/chat/ChatConnectionStatus'
+import ChatPresenceCount from '@/components/chat/ChatPresenceCount'
+import PresenceJoinFlyBanner from '@/components/chat/PresenceJoinFlyBanner'
 import MarkedMessagesDrawer, {
   type MarkedMessagesDrawerLabels
 } from '@/components/chat/MarkedMessagesDrawer'
@@ -50,7 +55,10 @@ import {
   useTimelineDays,
   useTimelineMessages
 } from '@/hooks/chat/use-chat-queries'
+import { useGiftEffectHost } from '@/hooks/chat/use-gift-effect-host'
 import { useConversationRealtime } from '@/hooks/chat/use-conversation-realtime'
+import { onGiftCandidate } from '@/lib/chat/gift-effect-queue'
+import { getGiftSegmentFromMessage } from '@/lib/chat/gift-segment'
 import { chatApi, ChatV1HttpError } from '@/services/chat'
 import type { TimelineMessage } from '@/services/chat'
 import { chatErrorMessage } from '@/lib/chat/error-messages'
@@ -66,6 +74,7 @@ type Dict = {
     send: string
     uploadPhoto?: string
     emoji?: string
+    gift?: string
     settings: string
     allConversations?: string
     calendar: { pickDate: string; confirm: string }
@@ -98,6 +107,13 @@ type Dict = {
       live: string
       offline: string
       connected: string
+    }
+    presence?: {
+      online?: string
+      unavailable?: string
+      panelTitle?: string
+      emptyOnline?: string
+      joinedFly?: string
     }
     errors?: Record<string, string>
   }
@@ -160,6 +176,7 @@ export default function ChatRoomView({
       setActiveMessage(current => (current?.id === messageId ? null : current))
     }
   })
+  useGiftEffectHost(conversationId)
 
   const { data: conversation } = useConversation(conversationId)
   const { data: members } = useConversationMembers(conversationId)
@@ -374,9 +391,10 @@ export default function ChatRoomView({
           )}
           <Typography
             variant='subtitle1'
-            className='min-w-0 shrink-0 truncate'
+            className='min-w-0 truncate'
             sx={{
-              maxWidth: '38%',
+              flex: '0 1 auto',
+              maxWidth: { xs: '34vw', sm: 200 },
               color: CHAT_C.text,
               fontSize: CHAT_UI.navTitleFontSize,
               fontWeight: 600,
@@ -385,33 +403,6 @@ export default function ChatRoomView({
           >
             {title}
           </Typography>
-          <ChatDayCalendar
-            compact
-            days={timelineDays}
-            selectedDateKey={dateFilter.fromDate}
-            onSelectDate={handleSelectDate}
-            pickDateLabel={dictionary.chat.calendar.pickDate}
-            confirmLabel={dictionary.chat.calendar.confirm}
-          />
-          {showToolbarTooltip ? (
-            <Tooltip title={dictionary.chat.markedFilter?.button ?? '过滤'}>
-              <IconButton
-                onClick={() => setMarksDrawerOpen(true)}
-                aria-label={dictionary.chat.markedFilter?.button ?? '过滤'}
-                sx={chatToolIconButtonSx}
-              >
-                <FilterListIcon />
-              </IconButton>
-            </Tooltip>
-          ) : (
-            <IconButton
-              onClick={() => setMarksDrawerOpen(true)}
-              aria-label={dictionary.chat.markedFilter?.button ?? '过滤'}
-              sx={chatToolIconButtonSx}
-            >
-              <FilterListIcon />
-            </IconButton>
-          )}
           <ChatConnectionStatus
             conversationId={conversationId}
             dense
@@ -426,27 +417,101 @@ export default function ChatRoomView({
               }
             }
           />
-          {isMember ? (
-            <Button
-              size='small'
-              disabled={importRunning}
-              onClick={() => setImportOpen(true)}
-              aria-label={importLabels.button}
-              sx={{
-                flexShrink: 0,
-                minWidth: 'auto',
-                px: 1,
-                color: CHAT_C.text,
-                fontSize: 13,
-                fontWeight: 600,
-                textTransform: 'none'
-              }}
-            >
-              {importRunning ? importLabels.parsing : importLabels.button}
-            </Button>
-          ) : null}
-          {showToolbarTooltip ? (
-            <Tooltip title={dictionary.chat.settings}>
+          <ChatPresenceCount
+            conversationId={conversationId}
+            members={members}
+            participants={conversation?.participants}
+            selfUserId={chatMe?.id}
+            selfProfile={chatMe}
+            onlineTemplate={dictionary.chat.presence?.online ?? '在线 {count} 人'}
+            unavailableLabel={dictionary.chat.presence?.unavailable}
+            panelTitle={dictionary.chat.presence?.panelTitle ?? '正在此会话'}
+            emptyOnlineLabel={dictionary.chat.presence?.emptyOnline ?? '暂无成员在此会话'}
+          />
+          <Box sx={{ flex: '1 1 auto', minWidth: 4 }} />
+          <Box
+            className='flex min-w-0 shrink-0 items-center'
+            sx={{ gap: 0.25 }}
+          >
+            <ChatDayCalendar
+              compact
+              days={timelineDays}
+              selectedDateKey={dateFilter.fromDate}
+              onSelectDate={handleSelectDate}
+              pickDateLabel={dictionary.chat.calendar.pickDate}
+              confirmLabel={dictionary.chat.calendar.confirm}
+            />
+            {showToolbarTooltip ? (
+              <Tooltip title={dictionary.chat.markedFilter?.button ?? '过滤'}>
+                <IconButton
+                  onClick={() => setMarksDrawerOpen(true)}
+                  aria-label={dictionary.chat.markedFilter?.button ?? '过滤'}
+                  sx={chatToolIconButtonSx}
+                >
+                  <FilterListIcon />
+                </IconButton>
+              </Tooltip>
+            ) : (
+              <IconButton
+                onClick={() => setMarksDrawerOpen(true)}
+                aria-label={dictionary.chat.markedFilter?.button ?? '过滤'}
+                sx={chatToolIconButtonSx}
+              >
+                <FilterListIcon />
+              </IconButton>
+            )}
+            <Divider
+              orientation='vertical'
+              flexItem
+              sx={{ mx: 0.25, my: 0.75, borderColor: CHAT_C.border }}
+            />
+            {isMember
+              ? showToolbarTooltip
+                ? (
+                    <Tooltip title={importRunning ? importLabels.parsing : importLabels.button}>
+                      <span>
+                        <IconButton
+                          disabled={importRunning}
+                          onClick={() => setImportOpen(true)}
+                          aria-label={importLabels.button}
+                          sx={chatToolIconButtonSx}
+                        >
+                          {importRunning ? (
+                            <CircularProgress size={20} sx={{ color: CHAT_C.primary }} />
+                          ) : (
+                            <FileUploadOutlinedIcon />
+                          )}
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                  )
+                : (
+                    <IconButton
+                      disabled={importRunning}
+                      onClick={() => setImportOpen(true)}
+                      aria-label={importLabels.button}
+                      sx={chatToolIconButtonSx}
+                    >
+                      {importRunning ? (
+                        <CircularProgress size={20} sx={{ color: CHAT_C.primary }} />
+                      ) : (
+                        <FileUploadOutlinedIcon />
+                      )}
+                    </IconButton>
+                  )
+              : null}
+            {showToolbarTooltip ? (
+              <Tooltip title={dictionary.chat.settings}>
+                <IconButton
+                  edge='end'
+                  onClick={() => router.push(getLocalizedUrl('/settings', lang))}
+                  aria-label={dictionary.chat.settings}
+                  sx={chatToolIconButtonSx}
+                >
+                  <SettingsIcon />
+                </IconButton>
+              </Tooltip>
+            ) : (
               <IconButton
                 edge='end'
                 onClick={() => router.push(getLocalizedUrl('/settings', lang))}
@@ -455,17 +520,8 @@ export default function ChatRoomView({
               >
                 <SettingsIcon />
               </IconButton>
-            </Tooltip>
-          ) : (
-            <IconButton
-              edge='end'
-              onClick={() => router.push(getLocalizedUrl('/settings', lang))}
-              aria-label={dictionary.chat.settings}
-              sx={chatToolIconButtonSx}
-            >
-              <SettingsIcon />
-            </IconButton>
-          )}
+            )}
+          </Box>
         </Toolbar>
       </AppBar>
       <Box sx={{ flexShrink: 0, minHeight: 0 }}>
@@ -524,10 +580,25 @@ export default function ChatRoomView({
         }}
         scrollToDateKey={scrollToDateKey}
         onRetry={m => {
+          const gift = getGiftSegmentFromMessage(m)
+          if (m._clientFailed && (m._clientGiftCode || gift)) {
+            void sendMessage.mutateAsync({
+              kind: 'gift',
+              giftCode: m._clientGiftCode ?? gift!.giftCode,
+              giftName: gift?.giftName ?? m._clientGiftCode ?? '',
+              giftVersion: gift?.giftVersion ?? '1',
+              thumbnailUrl: gift?.thumbnailUrl ?? null,
+              clientMessageId: m._clientSendKeys?.clientMessageId,
+              idempotencyKey: m._clientSendKeys?.idempotencyKey,
+              replaceLocalId: m.id
+            })
+            return
+          }
           if (m.bodyRaw || m.segments.some(s => s.type === 'image')) {
             sendMessage.mutate({ body: m.bodyRaw ?? '', imageKeys: undefined })
           }
         }}
+        onGiftReplay={m => onGiftCandidate(m, 'manual', conversationId)}
         emojiLookup={emojiLookup}
         onEmojiDictionaryStale={invalidateEmojiDictionary}
       />
@@ -538,6 +609,7 @@ export default function ChatRoomView({
         sendLabel={dictionary.chat.send}
         photoLabel={dictionary.chat.uploadPhoto ?? '照片'}
         emojiLabel={dictionary.chat.emoji ?? '表情'}
+        giftLabel={dictionary.chat.gift ?? '礼物'}
         errorDict={dictionary.chat.errors}
         disabled={sendMessage.isPending}
         onSend={async payload => {
@@ -549,6 +621,17 @@ export default function ChatRoomView({
             const code = e instanceof ChatV1HttpError ? e.code : 'UNKNOWN'
             toast.error(chatErrorMessage(code, dictionary.chat.errors))
           }
+        }}
+        onSendGift={async gift => {
+          await sendMessage.mutateAsync({
+            kind: 'gift',
+            giftCode: gift.code,
+            giftName: gift.name,
+            giftVersion: gift.version,
+            thumbnailUrl: gift.thumbnailUrl
+          })
+          setDateFilter({})
+          setScrollToDateKey(null)
         }}
       />
       <MessageActionSheet
@@ -619,6 +702,15 @@ export default function ChatRoomView({
         labels={markedFilterLabels}
         statusDefs={statusDefs}
         onNavigate={messageId => void navigateToMessage(messageId)}
+      />
+      <GiftEffectOverlay />
+      <PresenceJoinFlyBanner
+        conversationId={conversationId}
+        members={members}
+        participants={conversation?.participants}
+        selfUserId={chatMe?.id}
+        selfProfile={chatMe}
+        joinedTemplate={dictionary.chat.presence?.joinedFly ?? '{name} 来了'}
       />
     </ChatThemeScope>
   )

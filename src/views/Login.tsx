@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import Typography from '@mui/material/Typography'
 import TextField from '@mui/material/TextField'
@@ -18,6 +18,7 @@ import { APP_VERSION } from '../../config/config'
 import type { Locale } from '@configs/i18n'
 import themeConfig from '@configs/themeConfig'
 import { getLocalizedUrl } from '@/utils/i18n'
+import { getLastLoginEmail } from '@/lib/auth/last-login-email'
 import { useLogin } from '@/rest/auth'
 import client from '@/rest/client'
 
@@ -108,11 +109,19 @@ export default function Login({ dictionary }: { dictionary: Dict }) {
   const {
     control,
     handleSubmit,
+    reset,
     formState: { errors }
   } = useForm<FormData>({
     resolver: valibotResolver(schema),
     defaultValues: { email: '', password: '' }
   })
+
+  useEffect(() => {
+    const saved = getLastLoginEmail()
+    if (saved) {
+      reset({ email: saved, password: '' })
+    }
+  }, [reset])
 
   const onSubmit: SubmitHandler<FormData> = async data => {
     setErrorText(null)

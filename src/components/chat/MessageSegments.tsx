@@ -3,7 +3,9 @@
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 
+import GiftMessageBubble from '@/components/chat/GiftMessageBubble'
 import MessageEmoji from '@/components/chat/MessageEmoji'
+import { isGiftSegment } from '@/lib/chat/gift-segment'
 import { resolveAssetUrl } from '@/lib/assets/resolve-asset-url'
 import type { MessageSegment } from '@/services/chat'
 import { CHAT_UI } from '@/components/chat/chat-ui-tokens'
@@ -14,13 +16,15 @@ export default function MessageSegments({
   inverted,
   emojiLookup,
   emojiDictionaryVersion,
-  onEmojiDictionaryStale
+  onEmojiDictionaryStale,
+  onGiftReplay
 }: {
   segments: MessageSegment[]
   inverted?: boolean
   emojiLookup?: (emojiKey: string) => string | null
   emojiDictionaryVersion?: string
   onEmojiDictionaryStale?: (version: string) => void
+  onGiftReplay?: () => void
 }) {
   const hasBlockImage = segments.some(s => s.type === 'image')
   const dictionaryVersion = emojiDictionaryVersion ?? 'v1'
@@ -55,6 +59,16 @@ export default function MessageSegments({
                 onDictionaryStale={onEmojiDictionaryStale}
               />
             </Typography>
+          )
+        }
+        if (isGiftSegment(seg)) {
+          return (
+            <GiftMessageBubble
+              key={i}
+              segment={seg}
+              inverted={inverted}
+              onReplay={onGiftReplay}
+            />
           )
         }
         if (seg.type === 'image') {

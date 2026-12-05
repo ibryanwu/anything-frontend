@@ -18,9 +18,45 @@ import {
   type ListTimelineMessagesParams,
   type MessageAction,
   type MessageSyncParams,
+  type GiftCatalogItem,
+  type GiftManageEntry,
+  type GiftPublishRequest,
+  type GiftUploadUrlRequest,
   type SendLiveMessageInput,
+  type SetGiftSendableRequest,
   type TimelineMessage
 } from './types'
+
+const MOCK_GIFT_THUMB = '/emojis/wechat/source-liwu.svg'
+
+const MOCK_GIFT_CATALOG: GiftCatalogItem[] = [
+  {
+    code: 'rose',
+    version: '1',
+    name: '玫瑰',
+    thumbnailUrl: MOCK_GIFT_THUMB,
+    animation: {
+      format: 'png',
+      url: MOCK_GIFT_THUMB,
+      durationMs: 1500,
+      posterUrl: MOCK_GIFT_THUMB
+    },
+    sendable: true
+  },
+  {
+    code: 'heart',
+    version: '1',
+    name: '爱心',
+    thumbnailUrl: MOCK_GIFT_THUMB,
+    animation: {
+      format: 'png',
+      url: MOCK_GIFT_THUMB,
+      durationMs: 1200,
+      posterUrl: MOCK_GIFT_THUMB
+    },
+    sendable: true
+  }
+]
 
 const delay = (ms = 200) => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -275,23 +311,123 @@ return {
     }
   },
 
+  async getGifts() {
+    await delay(80)
+    return { items: MOCK_GIFT_CATALOG }
+  },
+
+  async setGiftSendable(body: SetGiftSendableRequest) {
+    await delay(60)
+    const item = MOCK_GIFT_CATALOG.find(g => g.code === body.code && g.version === body.version)
+    if (!item) {
+      throw new Error('GIFT_UNKNOWN')
+    }
+    item.sendable = body.sendable
+    if (body.sendable && body.disableOtherSendableForCode) {
+      for (const g of MOCK_GIFT_CATALOG) {
+        if (g.code === body.code && g.version !== body.version) g.sendable = false
+      }
+    }
+    return { ...item, animation: { ...item.animation } }
+  },
+
+  async requestGiftUploadUrl(_body: GiftUploadUrlRequest) {
+    await delay(40)
+    return {
+      code: _body.code,
+      version: _body.version,
+      slot: _body.slot,
+      uploadUrl: 'https://mock.invalid/upload',
+      method: 'PUT' as const,
+      headers: {
+        'Content-Type': _body.contentType,
+        'Content-Length': String(_body.contentLength)
+      },
+      objectKey: `mock/gifts/${_body.code}/${_body.version}/${_body.slot}`,
+      expiresIn: 600,
+      publicUrlPreview: null
+    }
+  },
+
+  async publishGift(body: GiftPublishRequest) {
+    await delay(80)
+    const item: GiftCatalogItem = {
+      code: body.code,
+      version: body.version,
+      name: body.name,
+      thumbnailUrl: MOCK_GIFT_THUMB,
+      sendable: body.sendable,
+      animation: {
+        format: body.animationFormat,
+        url: MOCK_GIFT_THUMB,
+        durationMs: body.durationMs,
+        posterUrl: MOCK_GIFT_THUMB
+      }
+    }
+    const existing = MOCK_GIFT_CATALOG.findIndex(
+      g => g.code === body.code && g.version === body.version
+    )
+    if (existing >= 0) MOCK_GIFT_CATALOG[existing] = item
+    else MOCK_GIFT_CATALOG.push(item)
+    if (body.disableOtherSendableForCode) {
+      for (const g of MOCK_GIFT_CATALOG) {
+        if (g.code === body.code && g.version !== body.version) g.sendable = false
+      }
+    }
+    return item
+  },
+
+  async listGiftManageEntries(code?: string) {
+    await delay(60)
+    const items = code
+      ? MOCK_GIFT_CATALOG.filter(g => g.code === code)
+      : [...MOCK_GIFT_CATALOG]
+    return items.map(
+      (g, i): GiftManageEntry => ({
+        ...g,
+        listOrder: i,
+        objectKeys: {}
+      })
+    )
+  },
+
   async sendLiveMessage(input: SendLiveMessageInput) {
     await delay(120)
     const list = messagesStore[input.conversationId] ?? []
     nextSeq += 1
     const now = Date.now()
     const d = new Date(now)
-    const imageKeys = input.imageKeys ?? []
-    const imageSegments = imageKeys.map(key => ({
-      type: 'image' as const,
-      raw: `[image:${key}]`,
-      assetUrl: mockImageUrls[key] ?? null,
-      mimeType: 'image/jpeg'
-    }))
-    const textPart = input.body.trim()
-    const textSeg = textPart ? segmentMessageBodyPlainText(textPart) : []
-    const segments = [...textSeg, ...imageSegments]
-    const bodyRaw = segments.map(s => s.raw).join('') || input.body
+    let segments: TimelineMessage['segments']
+    let bodyRaw: string
+
+    if (input.giftCode) {
+      const catalog = MOCK_GIFT_CATALOG.find(g => g.code === input.giftCode && g.sendable)
+      if (!catalog) {
+        throw Object.assign(new Error('GIFT_UNKNOWN'), { code: 'GIFT_UNKNOWN' })
+      }
+      const giftSeg = {
+        type: 'gift' as const,
+        raw: `[礼物:${catalog.code}]`,
+        giftCode: catalog.code,
+        giftVersion: catalog.version,
+        giftName: catalog.name,
+        thumbnailUrl: catalog.thumbnailUrl
+      }
+      segments = [giftSeg]
+      bodyRaw = giftSeg.raw
+    } else {
+      const imageKeys = input.imageKeys ?? []
+      const imageSegments = imageKeys.map(key => ({
+        type: 'image' as const,
+        raw: `[image:${key}]`,
+        assetUrl: mockImageUrls[key] ?? null,
+        mimeType: 'image/jpeg'
+      }))
+      const textPart = input.body.trim()
+      const textSeg = textPart ? segmentMessageBodyPlainText(textPart) : []
+      segments = [...textSeg, ...imageSegments]
+      bodyRaw = segments.map(s => s.raw).join('') || input.body
+    }
     const message: TimelineMessage = {
       id: `local-${now}`,
       timelineSeq: String(nextSeq),

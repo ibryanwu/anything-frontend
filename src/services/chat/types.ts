@@ -20,6 +20,86 @@ export const DEFAULT_MARKED_MESSAGE_MARKS: MarkFilterCode[] = [
   'WISH'
 ]
 
+export type GiftAnimationFormat = 'png' | 'lottie' | 'webm' | 'apng' | 'svga'
+
+export type GiftAssetSlot = 'animation' | 'thumb' | 'poster'
+
+export type GiftUploadUrlRequest = {
+  code: string
+  version: string
+  slot: GiftAssetSlot
+  contentType: string
+  contentLength: number
+  animationFormat?: GiftAnimationFormat
+}
+
+export type GiftUploadUrlResponse = {
+  code: string
+  version: string
+  slot: GiftAssetSlot
+  uploadUrl: string
+  method: 'PUT'
+  headers: Record<string, string>
+  objectKey: string
+  expiresIn: number
+  publicUrlPreview: string | null
+}
+
+export type GiftPublishRequest = {
+  code: string
+  version: string
+  name: string
+  animationFormat: GiftAnimationFormat
+  durationMs: number
+  sendable: boolean
+  disableOtherSendableForCode?: boolean
+  listOrder?: number
+  thumbImageExt?: string
+  includePoster?: boolean
+  posterImageExt?: string
+}
+
+export type GiftManageEntry = GiftCatalogItem & {
+  listOrder: number
+  objectKeys: Record<string, string>
+}
+
+export type GiftAnimation = {
+  format: GiftAnimationFormat | string
+  url: string
+  durationMs: number
+  posterUrl?: string | null
+}
+
+export type GiftCatalogItem = {
+  code: string
+  version: string
+  name: string
+  thumbnailUrl: string
+  animation: GiftAnimation
+  sendable: boolean
+}
+
+export type GiftCatalogPage = {
+  items: GiftCatalogItem[]
+}
+
+export type SetGiftSendableRequest = {
+  code: string
+  version: string
+  sendable: boolean
+  disableOtherSendableForCode?: boolean
+}
+
+export type GiftSegment = {
+  type: 'gift'
+  raw: string
+  giftCode: string
+  giftVersion: string
+  giftName: string
+  thumbnailUrl: string | null
+}
+
 export type MessageSegment =
   | { type: 'text'; raw: string; text: string }
   | {
@@ -31,6 +111,7 @@ export type MessageSegment =
       assetKey?: string | null
     }
   | { type: 'image'; raw: string; assetUrl?: string | null; mimeType?: string }
+  | GiftSegment
   | { type: string; raw: string; text?: string; label?: string; assetUrl?: string | null }
 
 export type MessageAnnotations = {
@@ -71,6 +152,9 @@ export type TimelineMessage = {
   /** Client-only optimistic send */
   _clientPending?: boolean
   _clientFailed?: boolean
+  /** Gift send retry (client-only) */
+  _clientGiftCode?: string
+  _clientSendKeys?: { clientMessageId: string; idempotencyKey: string }
 }
 
 export type TimelinePageInfo = {
@@ -170,6 +254,7 @@ export type SendLiveMessageInput = {
   conversationId: string
   body: string
   imageKeys?: string[]
+  giftCode?: string
   clientMessageId?: string
   idempotencyKey: string
 }
@@ -430,6 +515,11 @@ export type ChatV1Api = {
   removeMessageStatus: (conversationId: string, messageId: string, statusCode: string) => Promise<void>
   listMessageStatusDefinitions: () => Promise<MessageStatusDefinition[]>
   getEmojiDictionary: (version: string, sourcePlatform?: string) => Promise<EmojiDictionary>
+  getGifts: () => Promise<GiftCatalogPage>
+  setGiftSendable: (body: SetGiftSendableRequest) => Promise<GiftCatalogItem>
+  requestGiftUploadUrl: (body: GiftUploadUrlRequest) => Promise<GiftUploadUrlResponse>
+  publishGift: (body: GiftPublishRequest) => Promise<GiftCatalogItem>
+  listGiftManageEntries: (code?: string) => Promise<GiftManageEntry[]>
   listMessageComments: (
     conversationId: string,
     messageId: string,

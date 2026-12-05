@@ -9,6 +9,8 @@ import { buildParticipantLookup, syncItemToTimeline } from '@/lib/chat/timeline-
 import { readConfirmedAfterSeq, writeConfirmedAfterSeq } from '@/lib/chat/confirmed-after-seq'
 import { chatKeys, removeHiddenMessageFromCaches } from './use-chat-queries'
 import { patchChatConnectionStatus, setConversationConnection } from '@/lib/chat/connection-status'
+import { onGiftCandidate, onGiftMessageDeleted } from '@/lib/chat/gift-effect-queue'
+import { isGiftMessage } from '@/lib/chat/gift-segment'
 
 /** Gaps larger than one sync page belong to Timeline history, not the live window. */
 const LIVE_SYNC_APPLY_MAX_GAP = 100
@@ -169,7 +171,10 @@ export function useConversationRealtime(
         )
 
         if (!syncedRef.current) pendingBeforeSync.push(msg)
-        else applyMessages([msg])
+        else {
+          applyMessages([msg])
+          if (isGiftMessage(msg.segments)) onGiftCandidate(msg, 'socket', conversationId)
+        }
 
         const seq = Number(item.timelineSeq)
         if (Number.isFinite(seq) && seq > Number(confirmedAfterSeqRef.current)) {
@@ -197,6 +202,7 @@ export function useConversationRealtime(
           seenDeletedEventIdsRef.current.add(eventId)
         }
         removeHiddenMessageFromCaches(queryClient, conversationId, messageId)
+        onGiftMessageDeleted(messageId)
         onMessageDeletedRef.current?.(messageId)
       }
     }
@@ -220,6 +226,9 @@ export function useConversationRealtime(
 
       if (pendingBeforeSync.length) {
         applyMessages(pendingBeforeSync)
+        for (const m of pendingBeforeSync) {
+          if (isGiftMessage(m.segments)) onGiftCandidate(m, 'socket', conversationId)
+        }
       }
 
       // Always leave buffering mode after the initial sync attempt so later

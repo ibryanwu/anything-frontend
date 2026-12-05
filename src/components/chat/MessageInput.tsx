@@ -10,11 +10,14 @@ import { useTheme } from '@mui/material/styles'
 import SendIcon from '@mui/icons-material/Send'
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
 import EmojiEmotionsOutlinedIcon from '@mui/icons-material/EmojiEmotionsOutlined'
+import CardGiftcardOutlinedIcon from '@mui/icons-material/CardGiftcardOutlined'
 import CircularProgress from '@mui/material/CircularProgress'
 import { toast } from 'react-toastify'
 
+import GiftPickerPanel from '@/components/chat/GiftPickerPanel'
 import WechatBracketEmojiPicker from '@/components/chat/WechatBracketEmojiPicker'
-import { useComposerEmojiDictionary } from '@/hooks/chat/use-chat-queries'
+import { useComposerEmojiDictionary, useGiftCatalog } from '@/hooks/chat/use-chat-queries'
+import type { GiftCatalogItem } from '@/services/chat'
 import { chatApi } from '@/services/chat'
 import { ChatV1HttpError } from '@/services/chat'
 import { chatErrorMessage } from '@/lib/chat/error-messages'
@@ -34,8 +37,10 @@ type Props = {
   sendLabel: string
   photoLabel?: string
   emojiLabel?: string
+  giftLabel?: string
   errorDict?: Record<string, string>
   onSend: (payload: SendMessagePayload) => Promise<void> | void
+  onSendGift?: (gift: GiftCatalogItem) => Promise<void> | void
   disabled?: boolean
 }
 
@@ -80,8 +85,10 @@ export default function MessageInput({
   sendLabel,
   photoLabel = '照片',
   emojiLabel = '表情',
+  giftLabel = '礼物',
   errorDict,
   onSend,
+  onSendGift,
   disabled
 }: Props) {
   const theme = useTheme()
@@ -91,15 +98,30 @@ export default function MessageInput({
   const [uploading, setUploading] = useState(false)
   const [sending, setSending] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [giftOpen, setGiftOpen] = useState(false)
+  const [giftSending, setGiftSending] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const emojiButtonRef = useRef<HTMLButtonElement>(null)
+  const giftButtonRef = useRef<HTMLButtonElement>(null)
   const selectionRef = useRef({ start: 0, end: 0 })
 
   const { data: emojiDict, isError: emojiDictError } = useComposerEmojiDictionary(sourcePlatform, 'v1')
+  const {
+    data: giftItems,
+    isLoading: giftLoading,
+    isError: giftError,
+    refetch: refetchGifts
+  } = useGiftCatalog()
 
   const busy = disabled || sending || uploading
   const canSend = Boolean(text.trim()) || pendingKeys.length > 0
+
+  const focusComposer = useCallback(() => {
+    queueMicrotask(() => {
+      inputRef.current?.focus()
+    })
+  }, [])
 
   const captureSelection = useCallback(() => {
     const el = inputRef.current
@@ -141,6 +163,7 @@ export default function MessageInput({
       setText('')
       setPendingKeys([])
       selectionRef.current = { start: 0, end: 0 }
+      focusComposer()
     } finally {
       setSending(false)
     }
@@ -193,6 +216,32 @@ export default function MessageInput({
     setPickerOpen(true)
   }
 
+  const openGiftPicker = () => {
+    if (!onSendGift) return
+    if (giftError) {
+      toast.info('礼物目录暂不可用')
+      void refetchGifts()
+      return
+    }
+    setGiftOpen(true)
+    void refetchGifts()
+  }
+
+  const confirmGiftSend = async (gift: GiftCatalogItem) => {
+    if (!onSendGift || giftSending) return
+    setGiftSending(true)
+    try {
+      await onSendGift(gift)
+      setGiftOpen(false)
+      focusComposer()
+    } catch (e) {
+      const code = e instanceof ChatV1HttpError ? e.code : 'UNKNOWN'
+      toast.error(chatErrorMessage(code, errorDict))
+    } finally {
+      setGiftSending(false)
+    }
+  }
+
   const photoButton = (
     <IconButton
       aria-label={photoLabel}
@@ -215,6 +264,18 @@ export default function MessageInput({
       <EmojiEmotionsOutlinedIcon />
     </IconButton>
   )
+
+  const giftButton = onSendGift ? (
+    <IconButton
+      ref={giftButtonRef}
+      aria-label={giftLabel}
+      disabled={busy || giftSending}
+      onClick={openGiftPicker}
+      sx={chatSecondaryIconButtonSx(giftOpen)}
+    >
+      <CardGiftcardOutlinedIcon />
+    </IconButton>
+  ) : null
 
   const sendButton = (
     <IconButton
@@ -305,6 +366,15 @@ export default function MessageInput({
           }}
         />
         {showTooltip ? <Tooltip title={emojiLabel}>{emojiButton}</Tooltip> : emojiButton}
+        {giftButton
+          ? showTooltip
+            ? (
+                <Tooltip title={giftLabel}>{giftButton}</Tooltip>
+              )
+            : (
+                giftButton
+              )
+          : null}
         {showTooltip ? <Tooltip title={sendLabel}>{sendButton}</Tooltip> : sendButton}
       </Box>
       <WechatBracketEmojiPicker
@@ -313,6 +383,15 @@ export default function MessageInput({
         items={emojiDict?.items}
         onClose={() => setPickerOpen(false)}
         onPick={token => insertEmojiToken(token)}
+      />
+      <GiftPickerPanel
+        open={giftOpen}
+        anchorEl={giftButtonRef.current}
+        items={giftItems}
+        loading={giftLoading}
+        sending={giftSending}
+        onClose={() => setGiftOpen(false)}
+        onConfirmSend={gift => void confirmGiftSend(gift)}
       />
     </Box>
   )

@@ -37,6 +37,7 @@ type Props = {
   onLongPress?: (message: TimelineMessage, anchorEl: HTMLElement) => void
   onCommentsClick?: (message: TimelineMessage) => void
   onRetry?: (message: TimelineMessage) => void
+  onGiftReplay?: (message: TimelineMessage) => void
   scrollToDateKey?: string | null
   emojiLookup?: (emojiKey: string) => string | null
   onEmojiDictionaryStale?: (version: string) => void
@@ -58,6 +59,7 @@ export default function MessageList({
   onLongPress,
   onCommentsClick,
   onRetry,
+  onGiftReplay,
   scrollToDateKey,
   emojiLookup,
   onEmojiDictionaryStale,
@@ -298,6 +300,7 @@ export default function MessageList({
               onLongPress={onLongPress}
               onCommentsClick={onCommentsClick}
               onRetry={onRetry}
+              onGiftReplay={onGiftReplay}
               emojiLookup={emojiLookup}
               onEmojiDictionaryStale={onEmojiDictionaryStale}
             />

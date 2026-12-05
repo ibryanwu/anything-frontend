@@ -23,6 +23,8 @@ import type {
   ListTimelineMessagesParams,
   SendLiveMessageInput
 } from '@/services/chat'
+import { setGiftCatalogItems } from '@/lib/chat/gift-catalog-cache'
+import { onGiftCandidate } from '@/lib/chat/gift-effect-queue'
 import { getDisplayTimezone } from '@/lib/chat/display-timezone'
 import { alignTimelineMessageDisplay } from '@/lib/chat/format-message-time'
 import { applySelfAvatarToQueryCache } from '@/lib/chat/patch-self-avatar-cache'
@@ -42,6 +44,7 @@ export const chatKeys = {
   statusDefinitions: ['chat', 'status-definitions'] as const,
   emojiDictionary: (version: string, sourcePlatform?: string) =>
     ['chat', 'emoji-dictionary', version, sourcePlatform ?? ''] as const,
+  gifts: ['chat', 'gifts'] as const,
   comments: (conversationId: string, messageId: string) =>
     ['chat', 'comments', conversationId, messageId] as const,
   session: ['chat', 'session'] as const,
@@ -185,12 +188,118 @@ export function useMarkedMessages(conversationId: string, filter: MarkedMessages
   })
 }
 
+export type SendGiftMessagePayload = {
+  kind: 'gift'
+  giftCode: string
+  giftName: string
+  giftVersion: string
+  thumbnailUrl: string | null
+  clientMessageId?: string
+  idempotencyKey?: string
+  /** Remove/replace a failed optimistic row when retrying */
+  replaceLocalId?: string
+}
+
 export type SendLiveMessagePayload =
   | string
   | {
       body: string
       imageKeys?: string[]
     }
+  | SendGiftMessagePayload
+
+function isGiftPayload(payload: SendLiveMessagePayload): payload is SendGiftMessagePayload {
+  return typeof payload === 'object' && 'kind' in payload && payload.kind === 'gift'
+}
+
+function sortTimelineItems(items: import('@/services/chat').TimelineMessage[]) {
+  return [...items].sort(
+    (a, b) => a.sentAt.localeCompare(b.sentAt) || Number(a.timelineSeq) - Number(b.timelineSeq)
+  )
+}
+
+function patchNewestTimelinePage(
+  old: unknown,
+  updater: (items: import('@/services/chat').TimelineMessage[]) => import('@/services/chat').TimelineMessage[]
+) {
+  if (!old || typeof old !== 'object') {
+    return { pages: [{ items: updater([]) }], pageParams: [undefined] }
+  }
+  const data = old as { pages: Array<{ items: import('@/services/chat').TimelineMessage[] }> }
+  if (!data.pages?.length) {
+    return { pages: [{ items: updater([]) }], pageParams: [undefined] }
+  }
+  const pages = [...data.pages]
+  const newest = pages[0]
+  pages[0] = { ...newest, items: sortTimelineItems(updater(newest.items)) }
+  return { ...data, pages }
+}
+
+function buildOptimisticGiftMessage(
+  input: SendGiftMessagePayload & { clientMessageId: string; idempotencyKey: string },
+  meLabel = '我'
+): import('@/services/chat').TimelineMessage {
+  const now = new Date()
+  const raw = `[礼物:${input.giftCode}]`
+  return {
+    id: input.clientMessageId,
+    timelineSeq: '0',
+    sender: {
+      participantId: 'pending-self',
+      displayName: meLabel,
+      avatarUrl: null,
+      isSelf: true
+    },
+    sentAt: now.toISOString(),
+    sentAtLocal: now.toLocaleString('zh-CN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false
+    }),
+    timePrecision: 'SECOND',
+    dateKey: now.toISOString().slice(0, 10),
+    bodyRaw: raw,
+    segments: [
+      {
+        type: 'gift',
+        raw,
+        giftCode: input.giftCode,
+        giftVersion: input.giftVersion,
+        giftName: input.giftName,
+        thumbnailUrl: input.thumbnailUrl
+      }
+    ],
+    originType: 'LIVE',
+    annotations: {
+      pinned: false,
+      pinnedAt: null,
+      liked: false,
+      favorited: false,
+      statuses: [],
+      commentCount: 0
+    },
+    _clientPending: true,
+    _clientGiftCode: input.giftCode,
+    _clientSendKeys: {
+      clientMessageId: input.clientMessageId,
+      idempotencyKey: input.idempotencyKey
+    }
+  }
+}
+
+export function useGiftCatalog() {
+  return useQuery({
+    queryKey: chatKeys.gifts,
+    queryFn: async () => {
+      const page = await chatApi.getGifts()
+      setGiftCatalogItems(page.items)
+      return page.items
+    },
+    enabled: chatAuthEnabled(),
+    staleTime: 5 * 60 * 1000
+  })
+}
 
 export function useSendLiveMessage(conversationId: string) {
   const queryClient = useQueryClient()
@@ -199,6 +308,21 @@ export function useSendLiveMessage(conversationId: string) {
 
   return useMutation({
     mutationFn: (payload: SendLiveMessagePayload) => {
+      if (isGiftPayload(payload)) {
+        const clientMessageId = payload.clientMessageId ?? createIdempotencyKey()
+        const idempotencyKey = payload.idempotencyKey ?? createIdempotencyKey()
+        const input: SendLiveMessageInput = {
+          conversationId,
+          body: '',
+          imageKeys: [],
+          giftCode: payload.giftCode,
+          clientMessageId,
+          idempotencyKey
+        }
+
+        return chatApi.sendLiveMessage(input)
+      }
+
       const body = typeof payload === 'string' ? payload : payload.body
       const imageKeys = typeof payload === 'string' ? undefined : payload.imageKeys
       const input: SendLiveMessageInput = {
@@ -211,32 +335,60 @@ export function useSendLiveMessage(conversationId: string) {
 
       return chatApi.sendLiveMessage(input)
     },
-    onSuccess: rawMessage => {
-      const message = alignTimelineMessageDisplay(rawMessage, displayTimezone)
-      queryClient.setQueryData(chatKeys.timeline(conversationId, filterKey), (old: unknown) => {
-        if (!old || typeof old !== 'object') {
-          return { pages: [{ items: [message] }], pageParams: [undefined] }
-        }
-        const data = old as { pages: Array<{ items: import('@/services/chat').TimelineMessage[] }> }
-        if (!data.pages?.length) {
-          return { pages: [{ items: [message] }], pageParams: [undefined] }
-        }
-        const pages = [...data.pages]
-        const newest = pages[0]
+    onMutate: async (payload: SendLiveMessagePayload) => {
+      if (!isGiftPayload(payload)) return undefined
 
-        pages[0] = {
-          ...newest,
-          items: [...newest.items.filter(m => m.id !== message.id), message].sort(
-            (a, b) =>
-              a.sentAt.localeCompare(b.sentAt) ||
-              Number(a.timelineSeq) - Number(b.timelineSeq)
-          )
-        }
-
-        return { ...data, pages }
+      const clientMessageId = payload.clientMessageId ?? createIdempotencyKey()
+      const idempotencyKey = payload.idempotencyKey ?? createIdempotencyKey()
+      const optimistic = buildOptimisticGiftMessage({
+        ...payload,
+        clientMessageId,
+        idempotencyKey
       })
+      const removeIds = new Set(
+        [payload.replaceLocalId, clientMessageId].filter(Boolean) as string[]
+      )
+
+      queryClient.setQueryData(chatKeys.timeline(conversationId, filterKey), (old: unknown) =>
+        patchNewestTimelinePage(old, items => [
+          ...items.filter(m => !removeIds.has(m.id)),
+          optimistic
+        ])
+      )
+
+      return { clientMessageId }
+    },
+    onError: (_err, payload, ctx) => {
+      if (!isGiftPayload(payload) || !ctx?.clientMessageId) return
+
+      queryClient.setQueryData(chatKeys.timeline(conversationId, filterKey), (old: unknown) =>
+        patchNewestTimelinePage(old, items =>
+          items.map(m =>
+            m.id === ctx.clientMessageId
+              ? { ...m, _clientPending: false, _clientFailed: true }
+              : m
+          )
+        )
+      )
+    },
+    onSuccess: (rawMessage, payload, ctx) => {
+      const message = alignTimelineMessageDisplay(rawMessage, displayTimezone)
+      const dropIds = new Set([message.id])
+      if (ctx?.clientMessageId) dropIds.add(ctx.clientMessageId)
+      if (isGiftPayload(payload) && payload.replaceLocalId) dropIds.add(payload.replaceLocalId)
+
+      queryClient.setQueryData(chatKeys.timeline(conversationId, filterKey), (old: unknown) =>
+        patchNewestTimelinePage(old, items => {
+          const rest = items.filter(m => !dropIds.has(m.id))
+          return [...rest.filter(m => m.id !== message.id), message]
+        })
+      )
       void queryClient.invalidateQueries({ queryKey: chatKeys.conversations })
       void queryClient.invalidateQueries({ queryKey: chatKeys.timelineDays(conversationId, displayTimezone) })
+
+      if (isGiftPayload(payload)) {
+        onGiftCandidate(message, 'send', conversationId)
+      }
     }
   })
 }

@@ -19,6 +19,8 @@ export const USER_ROLES_STORAGE_KEY = 'user_roles';
 /** Business login role code cookie (SUPER / ADMIN / …), distinct from JWT `role` field */
 export const USER_ROLE_CODE_COOKIE = 'roleCode';
 export const USER_INFO_STORAGE_KEY = 'user_info';
+/** Prefill login form after successful sign-in (not cleared on logout). */
+export const LAST_LOGIN_EMAIL_KEY = 'last_login_email';
 //RegEx
 export const DECIMAL_GREATER_THAN_0 = /^(?!0*(\.0+)?$)\d+(\.\d+)?$/;
 export const INT_GREATER_THAN_0 = /^(?!0$)([1-9]\d*)$/;

@@ -1,3 +1,5 @@
+import { initConversationPresenceFromJoinAck, resetConversationPresence } from '@/lib/chat/conversation-presence'
+
 import { MOCK_MEMBER_PARTICIPANT_ID } from './mock-data'
 import type { ChatSocket, ChatSocketHandlers } from './types'
 
@@ -25,11 +27,18 @@ export const mockChatSocket: ChatSocket = {
   },
   joinConversation(conversationId) {
     activeConv = conversationId
+    resetConversationPresence(conversationId)
+    initConversationPresenceFromJoinAck(conversationId, {
+      presenceAvailable: true,
+      presenceVersion: 1,
+      onlineMembers: [{ userId: 'mock-user', participantId: MOCK_MEMBER_PARTICIPANT_ID }]
+    })
     handlers?.memberParticipantId?.(conversationId, MOCK_MEMBER_PARTICIPANT_ID)
 
     return Promise.resolve({ memberParticipantId: MOCK_MEMBER_PARTICIPANT_ID })
   },
   leaveConversation(conversationId) {
     if (activeConv === conversationId) activeConv = null
+    resetConversationPresence(conversationId)
   }
 }

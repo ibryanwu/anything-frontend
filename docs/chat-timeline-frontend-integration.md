@@ -688,7 +688,7 @@ revision 冲突 → `409 REVISION_CONFLICT`，刷新 preview 后重试。
 |---|---|---|---|
 | `GET /messages`、发消息 `201` | ✓ | ✓（读者本人） | 气泡 UI、标注 |
 | `GET /message-sync` | ✗（仅 `participantId`） | ✗ | 按序号补洞 |
-| `chat.event`（WS） | ✗ | ✗ | 近实时通知 |
+| `chat.event`（WS） | ✗ | ✗ | 近实时通知（含 `presence.updated` 正在此会话） |
 
 WS 收到消息后：用会话详情里的 `participants` 解析 `displayName` / `avatarUrl`；`isSelf = message.participantId === ack.memberParticipantId`。
 
@@ -728,6 +728,8 @@ WS 收到消息后：用会话详情里的 `participants` 解析 `displayName` /
 ### 12.1 发送 LIVE 消息
 
 **发送框左侧微信方括号表情选择器**（数据拉取、插入 `body`、与 `segments` 对齐）：见 [chat-composer-emoji-picker-frontend.md](./chat-composer-emoji-picker-frontend.md)。
+
+**聊天礼物**（目录、`giftCode` 发送、gift segment 卡片与特效播放）：见 [gift/gift-frontend-integration.md](./gift/gift-frontend-integration.md)。
 
 ```http
 POST /api/v1/conversations/{id}/messages
@@ -829,10 +831,45 @@ const socket = io(`${apiOrigin}/chat`, {
 
 | 事件 | Body | ACK / 说明 |
 |---|---|---|
-| `conversation.join` | `{ conversationId }` | `{ conversationId, memberParticipantId, serverTime }` |
+| `conversation.join` | `{ conversationId }` | 见下方 **join ACK** |
 | `conversation.leave` | `{ conversationId }` | `{ left: boolean }` |
 
 非成员 join 会失败（连接可能被断开）；token 无效/过期时 **握手阶段** 即断开。
+
+**join ACK**（V1.2+ presence）：
+
+```json
+{
+  "conversationId": "…",
+  "memberParticipantId": "…",
+  "serverTime": "2026-12-02T07:00:00Z",
+  "presenceAvailable": true,
+  "presenceVersion": 3,
+  "onlineMembers": [
+    { "userId": "…", "participantId": "…" }
+  ]
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `presenceAvailable` | `false` 时服务端不提供可靠 presence（多实例 Redis / WS adapter 未就绪）；UI **勿展示绿点**，显示未知 |
+| `presenceVersion` | 会话级单调版本；与 `presence.updated` 内版本合并（见下） |
+| `onlineMembers` | 当前**正在此会话**的成员快照（`conversation.join` 且仍连接）；非“账号全局在线” |
+
+**Presence 语义**：在线 = 对方已进入当前会话房间（`conversation.join`）。离开页面应 `conversation.leave` 或断连；文案建议 **「正在此会话」**，不要写成“账号在线”。
+
+**版本合并**：维护每会话 `localPresenceVersion`。忽略 `presenceVersion < localPresenceVersion` 的快照与 `presence.updated`；收到更大版本时更新 `localPresenceVersion` 并刷新对应 `userId` 状态。ACK 与缓冲事件交错时同样按版本比较，避免旧 ACK 覆盖新事件。
+
+**离线时效**（产品/联调预期）：
+
+| 场景 | 预期 |
+|---|---|
+| 主动 `conversation.leave` | 近乎实时 offline 广播（ms 级本机 + Redis Pub/Sub 跨节点） |
+| 客户端断网 / 关闭标签 | 随 Socket.IO `disconnect`，通常 **≤ 约 20–45s**（与引擎 `pingInterval`/`pingTimeout` 有关） |
+| 服务端实例崩溃 | 实例心跳 TTL（15s）+ 清理周期（5s），最坏约 **≤ 20s** 清除假在线并广播 offline |
+
+多实例部署需 **Redis presence store + Socket.IO Redis adapter** 同时可用；仅进程内 adapter fallback 时 `presenceAvailable` 为 `false`。
 
 **服务端 → 客户端**
 
@@ -912,6 +949,25 @@ const socket = io(`${apiOrigin}/chat`, {
 
 `action`：`joined` | `bound` | `removed`（移除时 `participantId` 可能仍有值）。
 
+`presence.updated`（成员 **正在此会话** / 离开会话；对方已在房间内可立即收到，用于绿点或 toast）：
+
+```json
+{
+  "eventId": "…",
+  "type": "presence.updated",
+  "conversationId": "…",
+  "presence": {
+    "userId": "…",
+    "participantId": "…",
+    "state": "online",
+    "presenceVersion": 4,
+    "serverTime": "2026-12-02T07:00:01Z"
+  }
+}
+```
+
+`state`：`online` | `offline`。顶层 **必须** 读 `conversationId`。同一用户多标签仅第一次 `online`、最后一次 `offline` 各广播一次。
+
 ### 12.4 推荐连接与合并顺序（必读）
 
 ```mermaid
@@ -936,7 +992,7 @@ sequenceDiagram
 步骤说明：
 
 1. 建立连接并 **先** 注册 `chat.event`，事件写入缓冲队列。
-2. `conversation.join` 成功，保存 `memberParticipantId`。
+2. `conversation.join` 成功，保存 `memberParticipantId`；若 `presenceAvailable`，用 ACK 的 `onlineMembers` / `presenceVersion` 初始化顶栏绿点（**正在此会话**）。
 3. 从本地持久化的 `confirmedAfterSeq`（无则 `0`）循环 `message-sync`，直到 `hasMore=false`。
 4. 将缓冲事件与 sync 结果合并，按 `eventId` 与 `message.id` 去重。
 5. 插入 UI 时比较 `(sentAt, timelineSeq)`，避免仅 append 导致 IMPORT 乱序。

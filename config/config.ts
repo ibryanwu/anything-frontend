@@ -1,2 +1,2 @@
 /** Application version shown in the sidebar */
-export const APP_VERSION = '26.12.04.1';
+export const APP_VERSION = '26.12.04.2';

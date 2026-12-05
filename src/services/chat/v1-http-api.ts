@@ -30,7 +30,14 @@ import type {
   TimelineMessage,
   TimelineMessagesPage,
   MessageContextParams,
-  MessageContextPage
+  MessageContextPage,
+  GiftCatalogPage,
+  GiftCatalogItem,
+  GiftManageEntry,
+  GiftPublishRequest,
+  GiftUploadUrlRequest,
+  GiftUploadUrlResponse,
+  SetGiftSendableRequest
 } from './types'
 import { getDisplayTimezone } from '@/lib/chat/display-timezone'
 import { normalizeMessageComment, normalizeMessageComments } from '@/lib/chat/normalize-message-comment'
@@ -163,13 +170,38 @@ return Array.isArray(data) ? data : data.items
   },
 
   async sendLiveMessage(input) {
-    const { conversationId, body, imageKeys, clientMessageId, idempotencyKey } = input
+    const { conversationId, body, imageKeys, giftCode, clientMessageId, idempotencyKey } = input
 
     return chatV1Post(
       `/conversations/${conversationId}/messages`,
-      { body, imageKeys, clientMessageId },
+      { body, imageKeys, giftCode, clientMessageId },
       withIdempotencyKey(idempotencyKey)
     )
+  },
+
+  async getGifts() {
+    return chatV1Get<GiftCatalogPage>('/gifts')
+  },
+
+  async setGiftSendable(body: SetGiftSendableRequest) {
+    return chatV1Patch<GiftCatalogItem>('/gifts/sendable', body)
+  },
+
+  async requestGiftUploadUrl(body: GiftUploadUrlRequest) {
+    return chatV1Post<GiftUploadUrlResponse>('/gifts/manage/upload-url', body)
+  },
+
+  async publishGift(body: GiftPublishRequest) {
+    return chatV1Post<GiftCatalogItem>('/gifts/manage/publish', body)
+  },
+
+  async listGiftManageEntries(code?: string) {
+    const data = await chatV1Get<GiftManageEntry[] | { items: GiftManageEntry[] }>(
+      '/gifts/manage/entries',
+      { params: code ? { code } : undefined }
+    )
+
+    return Array.isArray(data) ? data : data.items
   },
 
   async uploadMessageImage(conversationId, file) {

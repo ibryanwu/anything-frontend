@@ -2,6 +2,12 @@
 
 import { io, type Socket } from 'socket.io-client'
 
+import {
+  applyConversationPresenceUpdate,
+  initConversationPresenceFromJoinAck,
+  resetConversationPresence
+} from '@/lib/chat/conversation-presence'
+
 import { getChatBearer } from './v1-client'
 import { CHAT_SOCKET_ORIGIN } from './config'
 import type { ChatSocket, ChatSocketHandlers, MessageSyncItem } from './types'
@@ -17,6 +23,16 @@ type BufferedEvent =
   | { type: 'message.created'; conversationId: string; item: MessageSyncItem }
   | { type: 'timeline.updated'; conversationId: string; upToSeq: string }
   | { type: 'message.deleted'; conversationId: string; messageId: string; eventId?: string }
+  | {
+      type: 'presence.updated'
+      conversationId: string
+      presence: {
+        userId: string
+        state: string
+        presenceVersion?: number
+        participantId?: string | null
+      }
+    }
 
 const preJoinBuffer: BufferedEvent[] = []
 
@@ -39,6 +55,8 @@ function flushBuffer(conversationId: string, memberParticipantId: string | null)
       forEachSubscriber(h => h.onTimelineUpdated?.(ev.conversationId, ev.upToSeq))
     } else if (ev.type === 'message.deleted') {
       forEachSubscriber(h => h.onMessageDeleted?.(ev.conversationId, ev.messageId, ev.eventId))
+    } else if (ev.type === 'presence.updated') {
+      applyConversationPresenceUpdate(ev.conversationId, ev.presence)
     } else {
       forEachSubscriber(h => h.onSyncItem?.(ev.item, memberParticipantId))
     }
@@ -74,6 +92,35 @@ function handleChatEvent(payload: Record<string, unknown>) {
         upToSeq: timeline.upToSeq
       })
     }
+  }
+
+  if (type === 'presence.updated' && payload.presence) {
+    const presence = payload.presence as {
+      userId?: string
+      state?: string
+      presenceVersion?: number
+      participantId?: string | null
+    }
+    const userId = String(presence.userId ?? '')
+    if (!userId) return
+
+    const update = {
+      userId,
+      state: String(presence.state ?? ''),
+      presenceVersion: presence.presenceVersion,
+      participantId: presence.participantId ?? null
+    }
+
+    if (joinedConversationId === convId) {
+      applyConversationPresenceUpdate(convId, update)
+    } else {
+      preJoinBuffer.push({
+        type: 'presence.updated',
+        conversationId: convId,
+        presence: update
+      })
+    }
+    return
   }
 
   if (type === 'message.deleted' && payload.deletedMessage) {
@@ -191,6 +238,8 @@ export const socketIoChat: ChatSocket = {
       return { memberParticipantId: null }
     }
 
+    resetConversationPresence(conversationId)
+
     const connected = await waitUntilConnected()
     if (!connected || !socket) {
       return { memberParticipantId: null }
@@ -210,6 +259,9 @@ export const socketIoChat: ChatSocket = {
               conversationId?: string
               memberParticipantId?: string | null
               status?: string
+              presenceAvailable?: boolean
+              presenceVersion?: number
+              onlineMembers?: Array<{ userId: string; participantId?: string | null }>
             } | null
           ) => {
             clearTimeout(timer)
@@ -219,6 +271,7 @@ export const socketIoChat: ChatSocket = {
               return
             }
             const memberParticipantId = ack.memberParticipantId ?? null
+            initConversationPresenceFromJoinAck(conversationId, ack)
             joinedConversationId = conversationId
             joinedMemberParticipantId = memberParticipantId
             forEachSubscriber(h =>
@@ -246,5 +299,6 @@ export const socketIoChat: ChatSocket = {
       joinedConversationId = null
       joinedMemberParticipantId = null
     }
+    resetConversationPresence(conversationId)
   }
 }

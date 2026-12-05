@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useAtomValue } from 'jotai'
 import AppBar from '@mui/material/AppBar'
 import Toolbar from '@mui/material/Toolbar'
 import Typography from '@mui/material/Typography'
@@ -23,6 +24,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useUploadChatAvatar, useChatSession, useChatMe } from '@/hooks/chat/use-chat-queries'
 import { setChatMeInCache } from '@/lib/chat/chat-me-profile'
 import { isChatAdmin } from '@/lib/chat/is-chat-admin'
+import { canManageGifts } from '@/lib/chat/can-manage-gifts'
+import { permissionsAtomS } from '@/stores/atom'
 import { ChatV1HttpError } from '@/services/chat'
 import { chatErrorMessage } from '@/lib/chat/error-messages'
 import type { Locale } from '@configs/i18n'
@@ -35,6 +38,7 @@ const settingsRoutes = [
   { key: 'account', path: '/settings/account' },
   { key: 'security', path: '/settings/security' },
   { key: 'conversations', path: '/settings/conversations', adminOnly: true },
+  { key: 'gifts', path: '/settings/gifts', giftsManageOnly: true },
   { key: 'display', path: '/settings/display' },
   { key: 'appearance', path: '/settings/appearance' },
   { key: 'data', path: '/settings/data' },
@@ -49,6 +53,7 @@ const categoryTitle = (s: Dictionary['settings'], key: CategoryKey): string => {
     account: s.account,
     security: s.security,
     conversations: s.conversationsAdmin,
+    gifts: s.gifts.title,
     display: s.display,
     appearance: s.appearance,
     data: s.data,
@@ -73,6 +78,8 @@ export default function SettingsHubView({ dictionary }: { dictionary: Dictionary
   const avatarDisplayUrl =
     avatarPreview ?? resolveAvatarSrc(chatMe?.avatarUrl, chatMe?.avatarKey) ?? null
   const [adminOpen, setAdminOpen] = useState(false)
+  const permissions = useAtomValue(permissionsAtomS)
+  const giftsManageOpen = useMemo(() => canManageGifts(permissions), [permissions])
 
   useEffect(() => {
     setAdminOpen(isChatAdmin())
@@ -147,7 +154,11 @@ export default function SettingsHubView({ dictionary }: { dictionary: Dictionary
       <Divider />
       <List>
         {settingsRoutes
-          .filter(item => !('adminOnly' in item && item.adminOnly) || adminOpen)
+          .filter(item => {
+            if ('adminOnly' in item && item.adminOnly && !adminOpen) return false
+            if ('giftsManageOnly' in item && item.giftsManageOnly && !giftsManageOpen) return false
+            return true
+          })
           .map(item => (
             <ListItemButton
               key={item.key}

@@ -35,6 +35,7 @@ type Props = {
   onLongPress?: (message: TimelineMessage, anchorEl: HTMLElement) => void
   onCommentsClick?: (message: TimelineMessage) => void
   onRetry?: (message: TimelineMessage) => void
+  onGiftReplay?: (message: TimelineMessage) => void
   emojiLookup?: (emojiKey: string) => string | null
   onEmojiDictionaryStale?: (version: string) => void
 }
@@ -79,6 +80,7 @@ export default function MessageBubble({
   onLongPress,
   onCommentsClick,
   onRetry,
+  onGiftReplay,
   emojiLookup,
   onEmojiDictionaryStale
 }: Props) {
@@ -211,6 +213,11 @@ export default function MessageBubble({
             emojiLookup={emojiLookup}
             emojiDictionaryVersion={message.emojiDictionaryVersion}
             onEmojiDictionaryStale={onEmojiDictionaryStale}
+            onGiftReplay={
+              onGiftReplay && !message._clientPending && !message._clientFailed
+                ? () => onGiftReplay(message)
+                : undefined
+            }
           />
         </Box>
         {message.comments?.length ? (

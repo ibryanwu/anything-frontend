@@ -24,7 +24,7 @@ type Props = {
   onSelectDate: (dateKey: string | null) => void
   pickDateLabel: string
   confirmLabel: string
-  /** 嵌入顶栏时使用，仅展示最近几天 + 日历按钮 */
+  /** 嵌入顶栏：仅日历按钮（不展示日期 Chip） */
   compact?: boolean
 }
 
@@ -38,9 +38,10 @@ export default function ChatDayCalendar({
   const [open, setOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const recent = useMemo(() => {
+    if (compact) return []
     const keys = (days ?? []).map(d => d.dateKey).sort()
 
-    return keys.slice(compact ? -5 : -14)
+    return keys.slice(-14)
   }, [days, compact])
   const availableDays = useMemo(() => new Set((days ?? []).map(d => d.dateKey)), [days])
 
@@ -53,8 +54,12 @@ export default function ChatDayCalendar({
 
   return (
     <Box
-      className='flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto'
-      sx={{ WebkitOverflowScrolling: 'touch', py: compact ? 0 : 0.5, px: compact ? 0 : 1 }}
+      className={`flex min-w-0 items-center gap-0.5 ${compact ? 'shrink-0' : 'flex-1 overflow-x-auto'}`}
+      sx={{
+        WebkitOverflowScrolling: compact ? undefined : 'touch',
+        py: compact ? 0 : 0.5,
+        px: compact ? 0 : 1
+      }}
     >
       {recent.map(dateKey => (
         <Chip
@@ -81,7 +86,10 @@ export default function ChatDayCalendar({
         sx={{
           ...chatToolIconButtonSx,
           width: compact ? 36 : CHAT_UI.touchMin,
-          height: compact ? 36 : CHAT_UI.touchMin
+          height: compact ? 36 : CHAT_UI.touchMin,
+          ...(compact && selectedDateKey
+            ? { color: CHAT_C.primary, bgcolor: CHAT_C.primarySoft }
+            : {})
         }}
       >
         <CalendarMonthIcon />

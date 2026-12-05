@@ -9,6 +9,7 @@ import { USE_MOCK_CHAT } from '@/services/chat/config'
 import { resetChatAuthExpiredFlag } from '@/services/chat/v1-client'
 import { applySelfAvatarToQueryCache } from '@/lib/chat/patch-self-avatar-cache'
 import { resolveAvatarSrc } from '@/lib/assets/resolve-asset-url'
+import { setLastLoginEmail } from '@/lib/auth/last-login-email'
 import { buildChatMeFromLoginUser, setChatMeInCache } from '@/lib/chat/chat-me-profile'
 import { chatKeys } from '@/hooks/chat/use-chat-queries'
 
@@ -65,7 +66,9 @@ export const useLogin = () => {
 
       return { business, chat: null }
     },
-    onSuccess: async result => {
+    onSuccess: async (result, variables) => {
+      setLastLoginEmail(variables.email)
+
       const raw = result.business
       const { token, user, expires } = normalizeLogin(raw as LoginResponse & Record<string, unknown>)
       if (!token) {
@@ -75,7 +78,7 @@ export const useLogin = () => {
       setToken(token, expires)
       setUserMeta(
         {
-          email: user?.email,
+          email: user?.email ?? variables.email,
           fullName: user?.fullName ?? user?.name,
           role: user?.role,
           roleCode: user?.roleCode
