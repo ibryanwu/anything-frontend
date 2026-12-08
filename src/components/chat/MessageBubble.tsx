@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useRef } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import ChatSenderAvatar from '@/components/chat/ChatSenderAvatar'
 import CircularProgress from '@mui/material/CircularProgress'
@@ -9,6 +9,7 @@ import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline'
 import FavoriteIcon from '@mui/icons-material/Favorite'
 
 import CandleIcon from './CandleIcon'
+import ChatImageViewer from './ChatImageViewer'
 import MessageContent from './MessageContent'
 import MessageAnnotationsBar from './MessageAnnotationsBar'
 import MessageCommentsPreview from './MessageCommentsPreview'
@@ -16,6 +17,10 @@ import type { MessageStatusDefinition, TimelineMessage } from '@/services/chat'
 import { getDisplayTimezone } from '@/lib/chat/display-timezone'
 import { formatMessageMetaTime } from '@/lib/chat/format-message-time'
 import type { MessageGroupMeta } from '@/lib/chat/message-grouping'
+import {
+  splitMessageDisplayParts,
+  type MessageDisplayPart
+} from '@/lib/chat/split-message-display-parts'
 import { CHAT_UI } from '@/components/chat/chat-ui-tokens'
 import { CHAT_C } from '@/components/chat/chat-color-vars'
 import {
@@ -87,6 +92,7 @@ export default function MessageBubble({
   const mine = message.sender.isSelf
   const rowRef = useRef<HTMLDivElement>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [previewSrc, setPreviewSrc] = useState<string | null>(null)
   const showAvatar = groupMeta.isLastInGroup
   const showFooter = groupMeta.isLastInGroup
   const showAnnotationIcons =
@@ -94,6 +100,18 @@ export default function MessageBubble({
     message.annotations.favorited ||
     message.annotations.statuses.some(code => code !== 'WISH') ||
     (!showFooter && message.annotations.commentCount > 0)
+
+  const displayParts = useMemo(
+    () => splitMessageDisplayParts(message.segments),
+    [message.segments]
+  )
+  const decorationPartIndex = useMemo(() => {
+    for (let i = displayParts.length - 1; i >= 0; i -= 1) {
+      if (displayParts[i]?.kind !== 'image') return i
+    }
+
+    return displayParts.length - 1
+  }, [displayParts])
 
   const openMenu = useCallback(() => {
     if (!onLongPress || !rowRef.current) return
@@ -144,6 +162,82 @@ export default function MessageBubble({
       : CHAT_C.bubblePeerShadow
   const invertedText = !isImportant && mine
 
+  const renderPartBubble = (part: MessageDisplayPart, partIndex: number) => {
+    const isImagePart = part.kind === 'image'
+    const showDecorations = partIndex === decorationPartIndex
+    const opensMenu = Boolean(onLongPress) && !isImagePart
+
+    return (
+      <Box
+        key={`${part.kind}-${partIndex}`}
+        onClick={opensMenu ? openMenuFromClick : undefined}
+        onTouchStart={opensMenu ? startPress : undefined}
+        onTouchEnd={opensMenu ? cancelPress : undefined}
+        onTouchMove={opensMenu ? cancelPress : undefined}
+        onContextMenu={
+          opensMenu
+            ? e => {
+                e.preventDefault()
+                openMenu()
+              }
+            : undefined
+        }
+        sx={{
+          position: 'relative',
+          overflow: 'visible',
+          px: isImagePart ? 0 : `${CHAT_UI.bubblePadX}px`,
+          py: isImagePart ? 0 : `${CHAT_UI.bubblePadY}px`,
+          borderRadius: isImagePart ? `${CHAT_UI.bubbleRadius}px` : bubbleRadius,
+          bgcolor: isImagePart ? 'transparent' : bubbleBg,
+          color: bubbleFg,
+          boxShadow: isImagePart ? 'none' : bubbleShadow,
+          border:
+            !isImagePart && mine && message._clientPending && !isImportant
+              ? '1px dashed rgba(255, 255, 255, 0.5)'
+              : 'none',
+          fontSize: CHAT_UI.bubbleFontSize,
+          lineHeight: CHAT_UI.bubbleLineHeight,
+          width: 'max-content',
+          maxWidth: '100%',
+          minWidth: 0,
+          overflowWrap: 'break-word',
+          wordBreak: 'break-word',
+          cursor: opensMenu ? 'pointer' : 'default',
+          '& .MuiTypography-root': { color: bubbleFg },
+          ...bubbleHighlightSx(selected, flashing),
+          ...(!isImagePart && showDecorations && message.annotations.liked && !flashing
+            ? likedBubbleBorderSx(mine)
+            : {})
+        }}
+      >
+        {showDecorations && message.annotations.liked ? (
+          <Box component='span' aria-label='已赞' sx={likeHeartOnBubbleSx(mine)}>
+            <FavoriteIcon aria-hidden />
+          </Box>
+        ) : null}
+        {showDecorations && isWish ? (
+          <Box component='span' aria-label='许愿' sx={wishCandleOnBubbleSx(mine)}>
+            <CandleIcon size={60} aria-hidden />
+          </Box>
+        ) : null}
+        <MessageContent
+          mode='segments'
+          segments={part.segments}
+          inverted={invertedText}
+          emojiLookup={emojiLookup}
+          emojiDictionaryVersion={message.emojiDictionaryVersion}
+          onEmojiDictionaryStale={onEmojiDictionaryStale}
+          onGiftReplay={
+            onGiftReplay && !message._clientPending && !message._clientFailed
+              ? () => onGiftReplay(message)
+              : undefined
+          }
+          onImageClick={setPreviewSrc}
+        />
+      </Box>
+    )
+  }
+
   const messageColumn = (
     <Box
       sx={{
@@ -154,140 +248,87 @@ export default function MessageBubble({
         flexShrink: 0,
         minWidth: 0,
         overflow: 'visible',
+        gap: `${CHAT_UI.intraGroupGap}px`,
         ...(isWish ? { mt: 0.75 } : {})
       }}
     >
-        {message._clientFailed ? (
-          <Box className='mb-0.5 flex items-center gap-0.5' onClick={() => onRetry?.(message)}>
-            <ErrorOutlineIcon color='error' sx={{ fontSize: 16, cursor: 'pointer' }} />
-          </Box>
-        ) : null}
+      {message._clientFailed ? (
+        <Box className='mb-0.5 flex items-center gap-0.5' onClick={() => onRetry?.(message)}>
+          <ErrorOutlineIcon color='error' sx={{ fontSize: 16, cursor: 'pointer' }} />
+        </Box>
+      ) : null}
+      {displayParts.map(renderPartBubble)}
+      {message.comments?.length ? (
+        <MessageCommentsPreview
+          comments={message.comments}
+          commentCount={message.annotations.commentCount}
+          mine={mine}
+          emojiLookup={emojiLookup}
+          onClick={onCommentsClick ? () => onCommentsClick(message) : undefined}
+        />
+      ) : null}
+      {showFooter || showAnnotationIcons ? (
         <Box
-          onClick={onLongPress ? openMenuFromClick : undefined}
-          onTouchStart={startPress}
-          onTouchEnd={cancelPress}
-          onTouchMove={cancelPress}
-          onContextMenu={e => {
-            e.preventDefault()
-            openMenu()
-          }}
+          className='flex items-center'
           sx={{
-            position: 'relative',
-            overflow: 'visible',
-            px: `${CHAT_UI.bubblePadX}px`,
-            py: `${CHAT_UI.bubblePadY}px`,
-            borderRadius: bubbleRadius,
-            bgcolor: bubbleBg,
-            color: bubbleFg,
-            boxShadow: bubbleShadow,
-            border: mine && message._clientPending && !isImportant
-              ? '1px dashed rgba(255, 255, 255, 0.5)'
-              : 'none',
-            fontSize: CHAT_UI.bubbleFontSize,
-            lineHeight: CHAT_UI.bubbleLineHeight,
-            width: 'max-content',
+            mt: 0.5,
+            gap: 0.75,
+            flexWrap: 'wrap',
             maxWidth: '100%',
-            minWidth: 0,
-            overflowWrap: 'break-word',
-            wordBreak: 'break-word',
-            cursor: onLongPress ? 'pointer' : 'default',
-            '& .MuiTypography-root': { color: bubbleFg },
-            ...bubbleHighlightSx(selected, flashing),
-            ...(message.annotations.liked && !flashing ? likedBubbleBorderSx(mine) : {})
+            justifyContent: mine ? 'flex-end' : 'flex-start'
           }}
         >
-          {message.annotations.liked ? (
-            <Box component='span' aria-label='已赞' sx={likeHeartOnBubbleSx(mine)}>
-              <FavoriteIcon aria-hidden />
-            </Box>
-          ) : null}
-          {isWish ? (
-            <Box component='span' aria-label='许愿' sx={wishCandleOnBubbleSx(mine)}>
-              <CandleIcon size={60} aria-hidden />
-            </Box>
-          ) : null}
-          <MessageContent
-            mode='segments'
-            segments={message.segments}
-            inverted={invertedText}
-            emojiLookup={emojiLookup}
-            emojiDictionaryVersion={message.emojiDictionaryVersion}
-            onEmojiDictionaryStale={onEmojiDictionaryStale}
-            onGiftReplay={
-              onGiftReplay && !message._clientPending && !message._clientFailed
-                ? () => onGiftReplay(message)
-                : undefined
-            }
-          />
-        </Box>
-        {message.comments?.length ? (
-          <MessageCommentsPreview
-            comments={message.comments}
-            commentCount={message.annotations.commentCount}
-            mine={mine}
-            emojiLookup={emojiLookup}
-            onClick={onCommentsClick ? () => onCommentsClick(message) : undefined}
-          />
-        ) : null}
-        {showFooter || showAnnotationIcons ? (
-          <Box
-            className='flex items-center'
-            sx={{
-              mt: 0.5,
-              gap: 0.75,
-              flexWrap: 'wrap',
-              maxWidth: '100%',
-              justifyContent: mine ? 'flex-end' : 'flex-start'
-            }}
-          >
-            {showFooter ? (
-              <>
-                {message._clientPending ? <CircularProgress size={10} thickness={6} /> : null}
-                {message.originType === 'IMPORT' && mine ? (
-                  <Typography
-                    variant='caption'
-                    sx={{ color: CHAT_C.textMuted, fontSize: CHAT_UI.metaFontSize }}
-                  >
-                    导入
-                  </Typography>
-                ) : null}
+          {showFooter ? (
+            <>
+              {message._clientPending ? <CircularProgress size={10} thickness={6} /> : null}
+              {message.originType === 'IMPORT' && mine ? (
                 <Typography
                   variant='caption'
-                  title={message.sentAtLocal}
                   sx={{ color: CHAT_C.textMuted, fontSize: CHAT_UI.metaFontSize }}
                 >
-                  {timeLabel}
+                  导入
                 </Typography>
-              </>
-            ) : null}
-            <MessageAnnotationsBar
-              inline
-              annotations={message.annotations}
-              statusDefs={statusDefs}
-              onCommentsClick={() => onCommentsClick?.(message)}
-            />
-          </Box>
-        ) : null}
+              ) : null}
+              <Typography
+                variant='caption'
+                title={message.sentAtLocal}
+                sx={{ color: CHAT_C.textMuted, fontSize: CHAT_UI.metaFontSize }}
+              >
+                {timeLabel}
+              </Typography>
+            </>
+          ) : null}
+          <MessageAnnotationsBar
+            inline
+            annotations={message.annotations}
+            statusDefs={statusDefs}
+            onCommentsClick={() => onCommentsClick?.(message)}
+          />
+        </Box>
+      ) : null}
     </Box>
   )
 
   return (
-    <Box
-      id={`msg-${message.id}`}
-      ref={rowRef}
-      className='group flex'
-      sx={{
-        px: `${CHAT_UI.rowPx}px`,
-        mt: `${marginTop}px`,
-        justifyContent: mine ? 'flex-end' : 'flex-start',
-        gap: `${CHAT_UI.rowGap}px`,
-        alignItems: 'flex-end',
-        minWidth: 0
-      }}
-    >
-      {!mine ? <AvatarSlot mine={false} visible={showAvatar} message={message} /> : null}
-      {messageColumn}
-      {mine ? <AvatarSlot mine visible={showAvatar} message={message} /> : null}
-    </Box>
+    <>
+      <Box
+        id={`msg-${message.id}`}
+        ref={rowRef}
+        className='group flex'
+        sx={{
+          px: `${CHAT_UI.rowPx}px`,
+          mt: `${marginTop}px`,
+          justifyContent: mine ? 'flex-end' : 'flex-start',
+          gap: `${CHAT_UI.rowGap}px`,
+          alignItems: 'flex-end',
+          minWidth: 0
+        }}
+      >
+        {!mine ? <AvatarSlot mine={false} visible={showAvatar} message={message} /> : null}
+        {messageColumn}
+        {mine ? <AvatarSlot mine visible={showAvatar} message={message} /> : null}
+      </Box>
+      <ChatImageViewer src={previewSrc} onClose={() => setPreviewSrc(null)} />
+    </>
   )
 }

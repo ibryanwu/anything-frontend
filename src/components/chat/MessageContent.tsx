@@ -16,6 +16,7 @@ type SharedProps = {
   emojiDictionaryVersion?: string
   onEmojiDictionaryStale?: (version: string) => void
   onGiftReplay?: () => void
+  onImageClick?: (src: string) => void
 }
 
 type Props =
@@ -102,6 +103,7 @@ export default function MessageContent(props: Props) {
         emojiDictionaryVersion={props.emojiDictionaryVersion}
         onEmojiDictionaryStale={props.onEmojiDictionaryStale}
         onGiftReplay={props.onGiftReplay}
+        onImageClick={props.onImageClick}
       />
     )
   }

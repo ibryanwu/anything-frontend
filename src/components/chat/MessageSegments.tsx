@@ -17,7 +17,8 @@ export default function MessageSegments({
   emojiLookup,
   emojiDictionaryVersion,
   onEmojiDictionaryStale,
-  onGiftReplay
+  onGiftReplay,
+  onImageClick
 }: {
   segments: MessageSegment[]
   inverted?: boolean
@@ -25,6 +26,7 @@ export default function MessageSegments({
   emojiDictionaryVersion?: string
   onEmojiDictionaryStale?: (version: string) => void
   onGiftReplay?: () => void
+  onImageClick?: (src: string) => void
 }) {
   const hasBlockImage = segments.some(s => s.type === 'image')
   const dictionaryVersion = emojiDictionaryVersion ?? 'v1'
@@ -81,9 +83,24 @@ export default function MessageSegments({
               src={src}
               alt=''
               className='max-w-full rounded-lg'
-              style={{ maxHeight: 240, objectFit: 'contain' }}
+              style={{
+                maxHeight: 240,
+                objectFit: 'contain',
+                cursor: onImageClick ? 'zoom-in' : undefined
+              }}
+              onClick={
+                onImageClick
+                  ? e => {
+                      e.stopPropagation()
+                      onImageClick(src)
+                    }
+                  : undefined
+              }
               onTouchStart={e => e.stopPropagation()}
-              onContextMenu={e => e.stopPropagation()}
+              onContextMenu={e => {
+                e.preventDefault()
+                e.stopPropagation()
+              }}
               draggable={false}
             />
           ) : (

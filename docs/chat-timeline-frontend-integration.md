@@ -153,10 +153,42 @@
 
 **库内**仍为对象键；无头像时 UI 用 `givenName` / `displayName` 首字占位。
 
-### 2.2.2 消息图片
+### 2.2.2 消息图片与有序 segments
 
-1. `POST /api/v1/conversations/:id/message-images` — 上传单张图，返回 `objectKey`、`assetUrl`（短时签名 URL）。  
-2. `POST .../messages` — 请求体增加 `imageKeys: string[]`（与可选 `body` 文本）；至少一项非空。
+1. `POST /api/v1/conversations/:id/message-images` — 上传单张图，返回 `objectKey`（即发送时的 `assetKey`）、`assetUrl`（短时签名 URL）、`mimeType`。  
+2. `POST .../messages` — 两种**互斥**写法（不可与 `giftCode` 混用）：
+
+**旧版（兼容）**：可选 `body` + 可选 `imageKeys: string[]`（最多 9 张）；至少一项非空。服务端组段顺序为：**先全部文字/表情 segment，再按 `imageKeys` 顺序追加图片**。
+
+**新版（图文交错）**：仅传 `segments`，按数组顺序渲染。每项为：
+
+```json
+{ "type": "text", "text": "这几张照片你看看" }
+```
+
+或
+
+```json
+{ "type": "image", "assetKey": "<message-images 返回的 objectKey>" }
+```
+
+- **勿**同时提交 `segments` 与非空 `body` / 非空 `imageKeys`（`400 VALIDATION_FAILED`）。
+- 图片须先上传且 `assetKey` 属于当前会话媒体前缀；发送时校验对象存在。
+- 响应与 `message-sync`、Timeline、`message.created` WebSocket 均返回同一套 **已签名** `segments`（图片为 `assetUrl`，不是 `assetKey`）；顺序与请求 `segments` 一致（文字段仍可能拆出 `type:"emoji"`）。
+- 无 `width`/`height` 字段；气泡与多图布局由前端实现。
+
+交错示例：
+
+```json
+{
+  "segments": [
+    { "type": "text", "text": "这几张照片你看看" },
+    { "type": "image", "assetKey": "assets/chat/…/media/uuid.jpg" },
+    { "type": "text", "text": "这张效果更好" }
+  ],
+  "clientMessageId": "client-uuid"
+}
+```
 
 ### 2.3 登录历史
 
@@ -859,6 +891,8 @@ const socket = io(`${apiOrigin}/chat`, {
 
 **Presence 语义**：在线 = 对方已进入当前会话房间（`conversation.join`）。离开页面应 `conversation.leave` 或断连；文案建议 **「正在此会话」**，不要写成“账号在线”。
 
+**顶栏在线人数 +「XXX 加入了聊天」飞字动效**：见专用文档 [chat-presence-frontend.md](./chat-presence-frontend.md)。
+
 **版本合并**：维护每会话 `localPresenceVersion`。忽略 `presenceVersion < localPresenceVersion` 的快照与 `presence.updated`；收到更大版本时更新 `localPresenceVersion` 并刷新对应 `userId` 状态。ACK 与缓冲事件交错时同样按版本比较，避免旧 ACK 覆盖新事件。
 
 **离线时效**（产品/联调预期）：
@@ -869,7 +903,7 @@ const socket = io(`${apiOrigin}/chat`, {
 | 客户端断网 / 关闭标签 | 随 Socket.IO `disconnect`，通常 **≤ 约 20–45s**（与引擎 `pingInterval`/`pingTimeout` 有关） |
 | 服务端实例崩溃 | 实例心跳 TTL（15s）+ 清理周期（5s），最坏约 **≤ 20s** 清除假在线并广播 offline |
 
-多实例部署需 **Redis presence store + Socket.IO Redis adapter** 同时可用；仅进程内 adapter fallback 时 `presenceAvailable` 为 `false`。
+多实例部署需 **Redis presence store + Socket.IO Redis adapter** 同时可用。若配置了 `CHAT_WS_REDIS` 但进程回退到 **in-process** Socket.IO adapter，则仍用进程内 presence store，`presenceAvailable` 为 `true`（仅当前节点准确）。仅「已启用 Redis adapter 且 presence Redis 不可用」时 `presenceAvailable` 为 `false`。
 
 **服务端 → 客户端**
 
