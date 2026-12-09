@@ -63,6 +63,7 @@
       "title": "标记筛选",
       "close": "关闭",
       "empty": "暂无标记消息",
+      "album": "相册",
       "marks": {
         "LIKE": "点赞",
         "FAVORITE": "收藏",

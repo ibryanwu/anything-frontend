@@ -275,6 +275,59 @@ return {
     }
   },
 
+  async listConversationAlbum(params) {
+    await delay()
+    const displayTimezone = params.displayTimezone || 'Asia/Shanghai'
+    const limit = Math.min(Math.max(params.limit ?? 30, 1), 100)
+    const allMessages = [...(messagesStore[params.conversationId] ?? [])].sort(
+      (a, b) => b.sentAt.localeCompare(a.sentAt) || Number(b.timelineSeq) - Number(a.timelineSeq)
+    )
+
+    const allItems = allMessages.flatMap(m => {
+      const month = (m.sentAtLocal || m.sentAt).slice(0, 7)
+
+      return (m.segments ?? []).flatMap((seg, segmentIndex) => {
+        if (seg.type !== 'image') return []
+
+        return [
+          {
+            id: `${m.id}:${segmentIndex}`,
+            messageId: m.id,
+            segmentIndex,
+            assetKey: seg.raw ?? '',
+            assetUrl: seg.assetUrl ?? null,
+            sentAtUtc: m.sentAt,
+            sentAtLocal: m.sentAtLocal || m.sentAt,
+            month,
+            participantId: m.sender?.participantId ?? null
+          }
+        ]
+      })
+    })
+
+    const startIdx = params.cursor ? Math.max(0, allItems.findIndex(item => item.id === params.cursor) + 1) : 0
+    const slice = allItems.slice(startIdx, startIdx + limit)
+    const hasMore = startIdx + slice.length < allItems.length
+    const nextCursor = hasMore ? (slice[slice.length - 1]?.id ?? null) : null
+
+    const months: Array<{ month: string; items: typeof slice }> = []
+    for (const item of slice) {
+      const last = months[months.length - 1]
+      if (last && last.month === item.month) {
+        last.items.push(item)
+      } else {
+        months.push({ month: item.month, items: [item] })
+      }
+    }
+
+    return {
+      displayTimezone,
+      hasMore,
+      nextCursor,
+      months
+    }
+  },
+
   async getTimelineDays(conversationId) {
     await delay()
 

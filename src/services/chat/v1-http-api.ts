@@ -13,6 +13,7 @@ import type {
   ChatV1Api,
   CommentsPage,
   ConfirmImportBatchResult,
+  ConversationAlbumPage,
   ConversationDetail,
   ConversationListItem,
   ConversationMember,
@@ -157,6 +158,27 @@ return Array.isArray(data) ? data : data.items
     return {
       items: withComments(items),
       pageInfo: pageInfo as TimelineMessagesPage['pageInfo']
+    }
+  },
+
+  async listConversationAlbum(params) {
+    const { conversationId, limit, cursor, displayTimezone } = params
+    const data = await chatV1Get<ConversationAlbumPage>(
+      `/conversations/${conversationId}/album`,
+      {
+        params: {
+          ...(limit != null ? { limit } : {}),
+          ...(cursor ? { cursor } : {}),
+          ...(displayTimezone ? { displayTimezone } : {})
+        }
+      }
+    )
+
+    return {
+      displayTimezone: data.displayTimezone,
+      hasMore: Boolean(data.hasMore),
+      nextCursor: data.nextCursor ?? null,
+      months: Array.isArray(data.months) ? data.months : []
     }
   },
 

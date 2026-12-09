@@ -13,6 +13,7 @@ import { useTheme } from '@mui/material/styles'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 
 import MessageList from '@/components/chat/MessageList'
+import ConversationAlbumView from '@/components/chat/ConversationAlbumView'
 import { CHAT_C, chatPortalDrawerPaperSx } from '@/components/chat/chat-color-vars'
 import { CHAT_SHELL_MAX_WIDTH, CHAT_UI } from '@/components/chat/chat-ui-tokens'
 import { chatToolIconButtonSx } from '@/components/chat/chat-button-styles'
@@ -22,9 +23,9 @@ import { getDisplayTimezone } from '@/lib/chat/display-timezone'
 import { collectEmojiDictionaryVersions } from '@/lib/chat/resolve-emoji-segment'
 import type { MarkFilterCode, MessageStatusDefinition, TimelineMessage } from '@/services/chat'
 
-export type MarkedDrawerTab = 'LIKE' | 'FAVORITE' | 'TODO' | 'IMPORTANT' | 'WISH'
+export type MarkedDrawerTab = 'LIKE' | 'FAVORITE' | 'TODO' | 'IMPORTANT' | 'WISH' | 'ALBUM'
 
-const TABS: MarkedDrawerTab[] = ['LIKE', 'FAVORITE', 'TODO', 'IMPORTANT', 'WISH']
+const TABS: MarkedDrawerTab[] = ['LIKE', 'FAVORITE', 'TODO', 'IMPORTANT', 'WISH', 'ALBUM']
 
 const WISH_BG = '/images/bg/wish.png'
 
@@ -32,6 +33,7 @@ export type MarkedMessagesDrawerLabels = {
   title: string
   empty: string
   close: string
+  album?: string
   marks: Partial<Record<MarkFilterCode, string>>
 }
 
@@ -56,9 +58,11 @@ export default function MarkedMessagesDrawer({
   const portalSheetSx = chatPortalDrawerPaperSx(theme.palette.mode === 'dark' ? 'dark' : 'light')
   const [tab, setTab] = useState<MarkedDrawerTab>('LIKE')
 
+  const isAlbum = tab === 'ALBUM'
+
   const marked = useMarkedMessages(conversationId, {
-    marks: [tab],
-    enabled: open
+    marks: isAlbum ? undefined : [tab],
+    enabled: open && !isAlbum
   })
 
   const messages = useMemo(() => {
@@ -125,7 +129,7 @@ export default function MarkedMessagesDrawer({
             <ArrowBackIcon />
           </IconButton>
           <Typography variant='subtitle1' sx={{ fontWeight: 600, fontSize: CHAT_UI.navTitleFontSize }}>
-            {labels.title}
+            {isAlbum ? (labels.album ?? '相册') : labels.title}
           </Typography>
         </Toolbar>
         <Tabs
@@ -151,13 +155,26 @@ export default function MarkedMessagesDrawer({
           }}
         >
           {TABS.map(code => (
-            <Tab key={code} value={code} label={labels.marks[code] ?? code} />
+            <Tab
+              key={code}
+              value={code}
+              label={code === 'ALBUM' ? (labels.album ?? '相册') : (labels.marks[code] ?? code)}
+            />
           ))}
         </Tabs>
       </AppBar>
 
       <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        {!marked.isLoading && !marked.isError && messages.length === 0 ? (
+        {isAlbum ? (
+          <ConversationAlbumView
+            conversationId={conversationId}
+            enabled={open && isAlbum}
+            onNavigate={messageId => {
+              onClose()
+              onNavigate(messageId)
+            }}
+          />
+        ) : !marked.isLoading && !marked.isError && messages.length === 0 ? (
           <Typography
             variant='body2'
             sx={{ p: 3, textAlign: 'center', color: CHAT_C.textSecondary }}

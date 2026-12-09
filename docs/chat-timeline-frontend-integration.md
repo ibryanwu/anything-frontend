@@ -623,6 +623,8 @@ revision 冲突 → `409 REVISION_CONFLICT`，刷新 preview 后重试。
 
 响应形状与 `GET .../messages` 相同（含 `items`、`pageInfo`）。
 
+**会话相册**（筛选入口放在「许愿」之后，聚合会话内已发送图片、按月展示、点击查看大图）：见专用文档 [chat-conversation-album-frontend.md](./chat-conversation-album-frontend.md)（`GET /api/v1/conversations/:id/album`）。
+
 `annotations` 示例：
 
 ```json

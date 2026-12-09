@@ -483,6 +483,37 @@ export type LoginHistoryItem = {
   userAgent?: string
 }
 
+export type ConversationAlbumItem = {
+  id: string
+  messageId: string
+  segmentIndex: number
+  assetKey: string
+  assetUrl: string | null
+  sentAtUtc: string
+  sentAtLocal: string
+  month: string
+  participantId: string | null
+}
+
+export type ConversationAlbumMonthGroup = {
+  month: string
+  items: ConversationAlbumItem[]
+}
+
+export type ConversationAlbumPage = {
+  displayTimezone: string
+  hasMore: boolean
+  nextCursor: string | null
+  months: ConversationAlbumMonthGroup[]
+}
+
+export type ListConversationAlbumParams = {
+  conversationId: string
+  limit?: number
+  cursor?: string
+  displayTimezone?: string
+}
+
 export type ChatV1ApiError = {
   code: string
   message: string
@@ -504,6 +535,7 @@ export type ChatV1Api = {
   getMessageContext: (params: MessageContextParams) => Promise<MessageContextPage>
   listPinnedMessages: (conversationId: string, displayTimezone?: string) => Promise<TimelineMessage[]>
   listMarkedMessages: (params: ListMarkedMessagesParams) => Promise<TimelineMessagesPage>
+  listConversationAlbum: (params: ListConversationAlbumParams) => Promise<ConversationAlbumPage>
   getTimelineDays: (conversationId: string, displayTimezone?: string) => Promise<TimelineDay[]>
   sendLiveMessage: (input: SendLiveMessageInput) => Promise<TimelineMessage>
   uploadMessageImage: (conversationId: string, file: File) => Promise<ChatMessageImageUpload>

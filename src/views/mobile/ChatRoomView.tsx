@@ -195,6 +195,7 @@ export default function ChatRoomView({
     title: dictionary.chat.markedFilter?.title ?? '标记',
     empty: dictionary.chat.markedFilter?.empty ?? '暂无标记消息',
     close: dictionary.chat.markedFilter?.close ?? '关闭',
+    album: dictionary.chat.markedFilter?.album ?? '相册',
     marks: {
       LIKE: '点赞',
       FAVORITE: '收藏',

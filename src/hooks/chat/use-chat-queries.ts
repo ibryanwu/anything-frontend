@@ -29,7 +29,8 @@ import { getDisplayTimezone } from '@/lib/chat/display-timezone'
 import { alignTimelineMessageDisplay } from '@/lib/chat/format-message-time'
 import { applySelfAvatarToQueryCache } from '@/lib/chat/patch-self-avatar-cache'
 import { persistChatMeProfile, readChatMeProfile } from '@/lib/chat/chat-me-profile'
-import type { ChatMeProfile } from '@/services/chat'
+import { removeMessageFromAlbumPages } from '@/lib/chat/album-months'
+import type { ChatMeProfile, ConversationAlbumPage } from '@/services/chat'
 
 export const chatKeys = {
   conversations: ['chat', 'conversations'] as const,
@@ -41,6 +42,7 @@ export const chatKeys = {
   pinned: (conversationId: string, tz: string) => ['chat', 'pinned', conversationId, tz] as const,
   marked: (conversationId: string, filterKey: string) =>
     ['chat', 'marked', conversationId, filterKey] as const,
+  album: (conversationId: string, tz: string) => ['chat', 'album', conversationId, tz] as const,
   statusDefinitions: ['chat', 'status-definitions'] as const,
   emojiDictionary: (version: string, sourcePlatform?: string) =>
     ['chat', 'emoji-dictionary', version, sourcePlatform ?? ''] as const,
@@ -185,6 +187,29 @@ export function useMarkedMessages(conversationId: string, filter: MarkedMessages
         ? lastPage.pageInfo.olderCursor
         : undefined,
     enabled: chatAuthEnabled() && Boolean(conversationId) && (filter.enabled ?? true)
+  })
+}
+
+export function useConversationAlbum(
+  conversationId: string,
+  options: { enabled?: boolean; limit?: number } = {}
+) {
+  const displayTimezone = getDisplayTimezone()
+  const limit = options.limit ?? 30
+
+  return useInfiniteQuery({
+    queryKey: chatKeys.album(conversationId, displayTimezone),
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) =>
+      chatApi.listConversationAlbum({
+        conversationId,
+        limit,
+        displayTimezone,
+        ...(pageParam ? { cursor: pageParam } : {})
+      }),
+    getNextPageParam: lastPage =>
+      lastPage.hasMore && lastPage.nextCursor ? lastPage.nextCursor : undefined,
+    enabled: chatAuthEnabled() && Boolean(conversationId) && (options.enabled ?? true)
   })
 }
 
@@ -603,6 +628,20 @@ export function removeHiddenMessageFromCaches(
           ...page,
           items: page.items.filter(m => m.id !== messageId)
         }))
+      }
+    }
+  )
+
+  queryClient.setQueriesData(
+    { queryKey: ['chat', 'album', conversationId] },
+    (old: unknown) => {
+      if (!old || typeof old !== 'object') return old
+      const data = old as { pages: ConversationAlbumPage[] }
+      if (!data.pages?.length) return old
+
+      return {
+        ...data,
+        pages: removeMessageFromAlbumPages(data.pages, messageId)
       }
     }
   )
