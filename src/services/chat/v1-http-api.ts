@@ -227,13 +227,39 @@ return Array.isArray(data) ? data : data.items
   },
 
   async uploadMessageImage(conversationId, file) {
-    const form = new FormData()
-    form.append('file', file)
+    const [first] = await this.uploadMessageImages(conversationId, [file])
 
-    return chatV1PostForm<import('./types').ChatMessageImageUpload>(
-      `/conversations/${conversationId}/message-images`,
-      form
-    )
+    return first
+  },
+
+  async uploadMessageImages(conversationId, files) {
+    const form = new FormData()
+    for (const file of files) {
+      form.append('files', file)
+    }
+
+    const data = await chatV1PostForm<{
+      items?: import('./types').ChatMessageImageUpload[]
+      objectKey?: string
+      assetUrl?: string | null
+      mimeType?: string
+    }>(`/conversations/${conversationId}/message-images`, form)
+
+    if (Array.isArray(data.items)) {
+      return data.items
+    }
+
+    if (data.objectKey) {
+      return [
+        {
+          objectKey: data.objectKey,
+          assetUrl: data.assetUrl ?? null,
+          mimeType: data.mimeType ?? 'image/jpeg'
+        }
+      ]
+    }
+
+    return []
   },
 
   async uploadAvatar(file) {

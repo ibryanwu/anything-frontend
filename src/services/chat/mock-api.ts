@@ -336,14 +336,23 @@ return {
   },
 
   async uploadMessageImage(conversationId, file) {
-    await delay(150)
-    const objectKey = `mock-media/${conversationId}/${Date.now()}-${file.name}`
-    const url = URL.createObjectURL(file)
-    const mimeType = file.type || 'image/jpeg'
-    mockImageUrls[objectKey] = url
-    mockImageMimes[objectKey] = mimeType
+    const [first] = await this.uploadMessageImages(conversationId, [file])
 
-    return { objectKey, assetUrl: url, mimeType }
+    return first
+  },
+
+  async uploadMessageImages(conversationId, files) {
+    await delay(150)
+
+    return files.map((file, index) => {
+      const objectKey = `mock-media/${conversationId}/${Date.now()}-${index}-${file.name}`
+      const url = URL.createObjectURL(file)
+      const mimeType = file.type || 'image/jpeg'
+      mockImageUrls[objectKey] = url
+      mockImageMimes[objectKey] = mimeType
+
+      return { objectKey, assetUrl: url, mimeType }
+    })
   },
 
   async uploadAvatar(file) {

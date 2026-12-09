@@ -45,7 +45,7 @@ type Props = {
 }
 
 const MAX_IMAGES = 9
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const ACCEPTED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif'])
 const ACCEPTED_IMAGE_ACCEPT = 'image/jpeg,image/png,image/gif'
 
@@ -203,25 +203,29 @@ export default function MessageInput({
         toast.error('仅支持 JPG、PNG、GIF 格式的图片')
       }
       if (hasOversized) {
-        toast.error('单张图片大小不能超过 5MB')
+        toast.error('单张图片大小不能超过 10MB')
       }
       if (!validFiles.length) {
         if (fileRef.current) fileRef.current.value = ''
         return
       }
 
+      const remaining = MAX_IMAGES - pendingKeys.length
+      if (remaining <= 0) {
+        toast.info(`单条消息最多上传 ${MAX_IMAGES} 张图片`)
+        if (fileRef.current) fileRef.current.value = ''
+        return
+      }
+
+      const filesToUpload = validFiles.slice(0, remaining)
+      if (validFiles.length > remaining) {
+        toast.info(`单条消息最多上传 ${MAX_IMAGES} 张图片`)
+      }
+
       setUploading(true)
       try {
-        const next: string[] = [...pendingKeys]
-        for (const file of validFiles) {
-          if (next.length >= MAX_IMAGES) {
-            toast.info(`单条消息最多上传 ${MAX_IMAGES} 张图片`)
-            break
-          }
-          const uploaded = await chatApi.uploadMessageImage(conversationId, file)
-          next.push(uploaded.objectKey)
-        }
-        setPendingKeys(next)
+        const uploaded = await chatApi.uploadMessageImages(conversationId, filesToUpload)
+        setPendingKeys(prev => [...prev, ...uploaded.map(item => item.objectKey)])
       } catch (e) {
         const code = e instanceof ChatV1HttpError ? e.code : 'UNKNOWN'
         toast.error(chatErrorMessage(code, errorDict) ?? '上传失败')

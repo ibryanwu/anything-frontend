@@ -540,6 +540,7 @@ export type ChatV1Api = {
   getTimelineDays: (conversationId: string, displayTimezone?: string) => Promise<TimelineDay[]>
   sendLiveMessage: (input: SendLiveMessageInput) => Promise<TimelineMessage>
   uploadMessageImage: (conversationId: string, file: File) => Promise<ChatMessageImageUpload>
+  uploadMessageImages: (conversationId: string, files: File[]) => Promise<ChatMessageImageUpload[]>
   uploadAvatar: (file: File) => Promise<ChatAvatarUpload>
   messageSync: (params: MessageSyncParams) => Promise<MessageSyncPage>
   setMessageAction: (conversationId: string, messageId: string, action: MessageAction) => Promise<void>
