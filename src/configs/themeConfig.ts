@@ -34,7 +34,7 @@ export type Config = {
 }
 
 const themeConfig: Config = {
-  templateName: '私密聊天',
+  templateName: '树洞',
   homePageUrl: '/chat',
   settingsCookieName: 'private-chat-app',
   mode: 'system',

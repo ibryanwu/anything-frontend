@@ -35,13 +35,13 @@ import TokenCheckProvider from '@/contexts/TokenCheckProvider';
 import AppReactToastify from '@/libs/styles/AppReactToastify';
 
 export const metadata = {
-  title: '私密聊天',
+  title: '树洞',
   description: '安全、私密的即时通讯',
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: '私密聊天'
+    title: '树洞'
   }
 };
 

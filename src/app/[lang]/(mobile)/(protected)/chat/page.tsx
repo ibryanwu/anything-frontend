@@ -6,7 +6,7 @@ import type { Locale } from '@configs/i18n'
 
 export const metadata: Metadata = {
   title: '消息',
-  description: '私密聊天会话列表'
+  description: '树洞会话列表'
 }
 
 export default async function ChatPage(props: { params: Promise<{ lang: Locale }> }) {

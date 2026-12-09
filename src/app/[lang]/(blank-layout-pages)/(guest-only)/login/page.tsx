@@ -6,7 +6,7 @@ import type { Locale } from '@configs/i18n'
 
 export const metadata: Metadata = {
   title: '登录',
-  description: '登录私密聊天'
+  description: '登录树洞'
 }
 
 const LoginPage = async (props: { params: Promise<{ lang: Locale }> }) => {
