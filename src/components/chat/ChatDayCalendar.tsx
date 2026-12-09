@@ -9,6 +9,7 @@ import CalendarMonthIcon from '@mui/icons-material/CalendarMonth'
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs'
 import { DateCalendar } from '@mui/x-date-pickers/DateCalendar'
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
+import { PickersDay, type PickersDayProps } from '@mui/x-date-pickers/PickersDay'
 import dayjs, { type Dayjs } from 'dayjs'
 import 'dayjs/locale/zh-cn'
 
@@ -28,6 +29,56 @@ type Props = {
   compact?: boolean
 }
 
+type CalendarDayProps = PickersDayProps & {
+  dayCounts?: Map<string, number>
+}
+
+function formatDayCount(count: number): string {
+  return count > 999 ? '999+' : String(count)
+}
+
+function CalendarDay(props: CalendarDayProps) {
+  const { day, outsideCurrentMonth, selected, disabled, dayCounts, ...other } = props
+  const count = !outsideCurrentMonth && !disabled ? dayCounts?.get(day.format('YYYY-MM-DD')) : undefined
+  const showCount = typeof count === 'number' && count > 0
+
+  return (
+    <PickersDay
+      {...other}
+      day={day}
+      outsideCurrentMonth={outsideCurrentMonth}
+      selected={selected}
+      disabled={disabled}
+      sx={{
+        height: 44,
+        width: 40,
+        borderRadius: '10px',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        lineHeight: 1.15,
+        gap: '1px'
+      }}
+    >
+      <span>{day.date()}</span>
+      {showCount ? (
+        <Box
+          component='span'
+          sx={{
+            fontSize: 10,
+            lineHeight: 1,
+            fontWeight: 500,
+            color: selected ? 'rgba(255, 255, 255, 0.85)' : CHAT_C.primaryText
+          }}
+        >
+          {formatDayCount(count)}
+        </Box>
+      ) : null}
+    </PickersDay>
+  )
+}
+
 export default function ChatDayCalendar({
   days,
   selectedDateKey,
@@ -44,6 +95,16 @@ export default function ChatDayCalendar({
     return keys.slice(-14)
   }, [days, compact])
   const availableDays = useMemo(() => new Set((days ?? []).map(d => d.dateKey)), [days])
+  const dayCounts = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const d of days ?? []) {
+      if (typeof d.messageCount === 'number' && d.messageCount > 0) {
+        map.set(d.dateKey, d.messageCount)
+      }
+    }
+
+    return map
+  }, [days])
 
   const handlePick = (value: Dayjs | null) => {
     if (!value) return
@@ -121,6 +182,10 @@ export default function ChatDayCalendar({
             value={selectedDateKey ? dayjs(selectedDateKey) : null}
             onChange={handlePick}
             shouldDisableDate={d => availableDays.size > 0 && !availableDays.has(d.format('YYYY-MM-DD'))}
+            slots={{ day: CalendarDay }}
+            slotProps={{
+              day: { dayCounts } as Partial<CalendarDayProps>
+            }}
             sx={{
               width: '100%',
               maxWidth: '100%',
@@ -130,7 +195,7 @@ export default function ChatDayCalendar({
                 justifyContent: 'space-around'
               },
               '& .MuiPickersSlideTransition-root': {
-                minHeight: 240
+                minHeight: 280
               },
               '& .MuiPickersDay-root.Mui-selected': {
                 bgcolor: CHAT_C.primary,

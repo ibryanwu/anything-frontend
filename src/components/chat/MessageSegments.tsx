@@ -5,6 +5,7 @@ import Typography from '@mui/material/Typography'
 
 import GiftMessageBubble from '@/components/chat/GiftMessageBubble'
 import MessageEmoji from '@/components/chat/MessageEmoji'
+import MessageLinkText from '@/components/chat/MessageLinkText'
 import { isGiftSegment } from '@/lib/chat/gift-segment'
 import { resolveAssetUrl } from '@/lib/assets/resolve-asset-url'
 import type { MessageSegment } from '@/services/chat'
@@ -116,15 +117,7 @@ export default function MessageSegments({
         }
         const text = 'text' in seg && seg.text ? seg.text : seg.raw
 
-        return (
-          <Typography
-            key={i}
-            component='span'
-            sx={{ fontSize: 'inherit', lineHeight: 'inherit', color: 'inherit' }}
-          >
-            {text}
-          </Typography>
-        )
+        return <MessageLinkText key={i} text={text} inverted={inverted} />
       })}
     </Box>
   )

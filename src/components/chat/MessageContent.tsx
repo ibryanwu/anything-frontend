@@ -4,6 +4,7 @@ import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 
 import MessageEmoji from '@/components/chat/MessageEmoji'
+import MessageLinkText from '@/components/chat/MessageLinkText'
 import MessageSegments from '@/components/chat/MessageSegments'
 import { parseBracketEmojisPlainText } from '@/lib/emoji/parse-bracket-emojis'
 import type { MessageSegment } from '@/services/chat'
@@ -56,15 +57,7 @@ function PlainBracketBody({
     >
       {parts.map((part, i) => {
         if (part.kind === 'text') {
-          return (
-            <Typography
-              key={i}
-              component='span'
-              sx={{ fontSize: 'inherit', lineHeight: 'inherit', color: 'inherit' }}
-            >
-              {part.text}
-            </Typography>
-          )
+          return <MessageLinkText key={i} text={part.text} inverted={inverted} />
         }
 
         const seg: MessageSegment = {
