@@ -66,6 +66,7 @@ let nextSeq = 100
 let nextConvId = 100
 const commentsStore: Record<string, typeof MOCK_COMMENTS[string]> = structuredClone(MOCK_COMMENTS)
 const mockImageUrls: Record<string, string> = {}
+const mockImageMimes: Record<string, string> = {}
 const importBatchesStore: Record<string, ImportBatch> = {}
 const lastImportTextByConversation: Record<string, string> = {}
 
@@ -338,9 +339,11 @@ return {
     await delay(150)
     const objectKey = `mock-media/${conversationId}/${Date.now()}-${file.name}`
     const url = URL.createObjectURL(file)
+    const mimeType = file.type || 'image/jpeg'
     mockImageUrls[objectKey] = url
+    mockImageMimes[objectKey] = mimeType
 
-    return { objectKey, assetUrl: url, mimeType: file.type || 'image/jpeg' }
+    return { objectKey, assetUrl: url, mimeType }
   },
 
   async uploadAvatar(file) {
@@ -474,7 +477,7 @@ return {
         type: 'image' as const,
         raw: `[image:${key}]`,
         assetUrl: mockImageUrls[key] ?? null,
-        mimeType: 'image/jpeg'
+        mimeType: mockImageMimes[key] ?? 'image/jpeg'
       }))
       const textPart = input.body.trim()
       const textSeg = textPart ? segmentMessageBodyPlainText(textPart) : []

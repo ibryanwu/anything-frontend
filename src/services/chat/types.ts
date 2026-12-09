@@ -489,6 +489,7 @@ export type ConversationAlbumItem = {
   segmentIndex: number
   assetKey: string
   assetUrl: string | null
+  mimeType?: string
   sentAtUtc: string
   sentAtLocal: string
   month: string

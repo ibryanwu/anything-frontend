@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useRef, useState, type ClipboardEvent } from 'react'
+import { useCallback, useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
 import Box from '@mui/material/Box'
 import IconButton from '@mui/material/IconButton'
 import TextField from '@mui/material/TextField'
@@ -45,10 +45,20 @@ type Props = {
 }
 
 const MAX_IMAGES = 9
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+const ACCEPTED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif'])
+const ACCEPTED_IMAGE_ACCEPT = 'image/jpeg,image/png,image/gif'
+
+function isAllowedImageFile(file: File): boolean {
+  if (file.type) {
+    return ACCEPTED_IMAGE_MIME_TYPES.has(file.type.toLowerCase())
+  }
+
+  return /\.(jpe?g|png|gif)$/i.test(file.name)
+}
 
 function imageExtension(mime: string): string {
   if (mime === 'image/jpeg') return 'jpg'
-  if (mime === 'image/webp') return 'webp'
   if (mime === 'image/gif') return 'gif'
   return 'png'
 }
@@ -96,6 +106,7 @@ export default function MessageInput({
   const [text, setText] = useState('')
   const [pendingKeys, setPendingKeys] = useState<string[]>([])
   const [uploading, setUploading] = useState(false)
+  const [dragging, setDragging] = useState(false)
   const [sending, setSending] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [giftOpen, setGiftOpen] = useState(false)
@@ -172,12 +183,41 @@ export default function MessageInput({
   const uploadImageFiles = useCallback(
     async (files: File[]) => {
       if (!files.length || busy) return
+      const validFiles: File[] = []
+      let hasInvalidType = false
+      let hasOversized = false
+
+      for (const file of files) {
+        if (!isAllowedImageFile(file)) {
+          hasInvalidType = true
+          continue
+        }
+        if (file.size > MAX_IMAGE_BYTES) {
+          hasOversized = true
+          continue
+        }
+        validFiles.push(file)
+      }
+
+      if (hasInvalidType) {
+        toast.error('仅支持 JPG、PNG、GIF 格式的图片')
+      }
+      if (hasOversized) {
+        toast.error('单张图片大小不能超过 5MB')
+      }
+      if (!validFiles.length) {
+        if (fileRef.current) fileRef.current.value = ''
+        return
+      }
+
       setUploading(true)
       try {
         const next: string[] = [...pendingKeys]
-        for (const file of files) {
-          if (next.length >= MAX_IMAGES) break
-          if (!file.type.startsWith('image/')) continue
+        for (const file of validFiles) {
+          if (next.length >= MAX_IMAGES) {
+            toast.info(`单条消息最多上传 ${MAX_IMAGES} 张图片`)
+            break
+          }
           const uploaded = await chatApi.uploadMessageImage(conversationId, file)
           next.push(uploaded.objectKey)
         }
@@ -204,6 +244,25 @@ export default function MessageInput({
     if (!images.length) return
     e.preventDefault()
     void uploadImageFiles(images)
+  }
+
+  const onDragOver = (e: DragEvent<HTMLFormElement>) => {
+    if (busy || !e.dataTransfer.types.includes('Files')) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+    if (!dragging) setDragging(true)
+  }
+
+  const onDragLeave = (e: DragEvent<HTMLFormElement>) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+    setDragging(false)
+  }
+
+  const onDrop = (e: DragEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    setDragging(false)
+    if (busy || !e.dataTransfer.files?.length) return
+    void uploadImageFiles(Array.from(e.dataTransfer.files))
   }
 
   const openEmojiPicker = () => {
@@ -291,14 +350,18 @@ export default function MessageInput({
   return (
     <Box
       component='form'
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
       sx={{
         flexShrink: 0,
         zIndex: 2,
-        borderTop: `1px solid ${CHAT_C.border}`,
+        borderTop: `1px solid ${dragging ? CHAT_C.primary : CHAT_C.border}`,
         px: 1.5,
         pt: 1,
         pb: 'max(10px, env(safe-area-inset-bottom))',
-        bgcolor: CHAT_C.surface
+        bgcolor: dragging ? CHAT_C.surfaceHover : CHAT_C.surface,
+        transition: 'background-color 120ms ease, border-color 120ms ease'
       }}
       onSubmit={e => {
         e.preventDefault()
@@ -314,7 +377,7 @@ export default function MessageInput({
         <input
           ref={fileRef}
           type='file'
-          accept='image/*'
+          accept={ACCEPTED_IMAGE_ACCEPT}
           multiple
           className='hidden'
           onChange={e => void onPickFiles(e.target.files)}
