@@ -85,7 +85,8 @@
       "hideConfirm": "隐藏后所有人都不可见且无法恢复，确定隐藏这条消息？",
       "status": "状态",
       "messageTags": "消息标记",
-      "clearTags": "清除标记"
+      "clearTags": "清除标记",
+      "locate": "定位"
     },
     "comments": {
       "placeholder": "写评论…",

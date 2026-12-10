@@ -18,7 +18,8 @@ type Props = {
   mode: ActionSheetMode
   anchorEl: HTMLElement | null
   onClose: () => void
-  onOpenComments: () => void
+  onOpenComments?: () => void
+  onLocate?: () => void
   onToggleAction: (action: MessageAction, active: boolean) => void
   onToggleStatus: (code: string, active: boolean) => void
   onClearStatuses: () => void
@@ -35,6 +36,7 @@ export default function MessageActionSheet({
   mode,
   onClose,
   onOpenComments,
+  onLocate,
   onToggleAction,
   onToggleStatus,
   onClearStatuses,
@@ -68,6 +70,7 @@ export default function MessageActionSheet({
       onToggleStatus={onToggleStatus}
       onClearStatuses={onClearStatuses}
       onOpenComments={onOpenComments}
+      onLocate={onLocate}
       onHide={onHide}
       onCopy={() => {
         void navigator.clipboard?.writeText(message.bodyRaw)

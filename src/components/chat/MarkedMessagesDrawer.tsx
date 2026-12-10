@@ -11,16 +11,21 @@ import Toolbar from '@mui/material/Toolbar'
 import Typography from '@mui/material/Typography'
 import { useTheme } from '@mui/material/styles'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import { toast } from 'react-toastify'
 
 import MessageList from '@/components/chat/MessageList'
 import ConversationAlbumView from '@/components/chat/ConversationAlbumView'
+import MessageActionSheet from '@/components/chat/MessageActionSheet'
+import type { ActionMenuLabels } from '@/components/chat/MessageActionMenuContent'
 import { CHAT_C, chatPortalDrawerPaperSx } from '@/components/chat/chat-color-vars'
 import { CHAT_SHELL_MAX_WIDTH, CHAT_UI } from '@/components/chat/chat-ui-tokens'
 import { chatToolIconButtonSx } from '@/components/chat/chat-button-styles'
-import { useEmojiDictionaries, useMarkedMessages } from '@/hooks/chat/use-chat-queries'
+import { useEmojiDictionaries, useMarkedMessages, useMessageAction } from '@/hooks/chat/use-chat-queries'
 import { alignTimelineMessageDisplay } from '@/lib/chat/format-message-time'
 import { getDisplayTimezone } from '@/lib/chat/display-timezone'
+import { chatErrorMessage } from '@/lib/chat/error-messages'
 import { collectEmojiDictionaryVersions } from '@/lib/chat/resolve-emoji-segment'
+import { ChatV1HttpError } from '@/services/chat'
 import type { MarkFilterCode, MessageStatusDefinition, TimelineMessage } from '@/services/chat'
 
 export type MarkedDrawerTab = 'LIKE' | 'FAVORITE' | 'TODO' | 'IMPORTANT' | 'WISH' | 'ALBUM'
@@ -42,6 +47,9 @@ type Props = {
   onClose: () => void
   conversationId: string
   labels: MarkedMessagesDrawerLabels
+  /** Labels for the per-message action menu (same as the main timeline). */
+  actionLabels: ActionMenuLabels
+  errorDict?: Record<string, string>
   statusDefs?: MessageStatusDefinition[]
   onNavigate: (messageId: string) => void
 }
@@ -51,12 +59,17 @@ export default function MarkedMessagesDrawer({
   onClose,
   conversationId,
   labels,
+  actionLabels,
+  errorDict,
   statusDefs,
   onNavigate
 }: Props) {
   const theme = useTheme()
   const portalSheetSx = chatPortalDrawerPaperSx(theme.palette.mode === 'dark' ? 'dark' : 'light')
   const [tab, setTab] = useState<MarkedDrawerTab>('LIKE')
+  const [activeMessage, setActiveMessage] = useState<TimelineMessage | null>(null)
+  const [menuAnchorEl, setMenuAnchorEl] = useState<HTMLElement | null>(null)
+  const actions = useMessageAction(conversationId)
 
   const isAlbum = tab === 'ALBUM'
 
@@ -79,9 +92,64 @@ export default function MarkedMessagesDrawer({
 
   const isWish = tab === 'WISH'
 
-  const pickMessage = (message: TimelineMessage, _anchorEl: HTMLElement) => {
+  /** Tap / long-press opens the same action menu as the main timeline (toggle marks, locate). */
+  const pickMessage = (message: TimelineMessage, anchorEl: HTMLElement) => {
+    setActiveMessage(message)
+    setMenuAnchorEl(anchorEl)
+  }
+
+  const closeMenu = () => {
+    setActiveMessage(null)
+    setMenuAnchorEl(null)
+  }
+
+  const runAction = async (fn: () => Promise<unknown>) => {
+    try {
+      await fn()
+    } catch (e) {
+      const code = e instanceof ChatV1HttpError ? e.code : 'UNKNOWN'
+      toast.error(chatErrorMessage(code, errorDict))
+    }
+  }
+
+  const handleToggleAction = (action: 'PIN' | 'LIKE' | 'FAVORITE', active: boolean) => {
+    if (!activeMessage) return
+    const messageId = activeMessage.id
+    closeMenu()
+    void runAction(() =>
+      active
+        ? actions.removeAction.mutateAsync({ messageId, action })
+        : actions.setAction.mutateAsync({ messageId, action })
+    )
+  }
+
+  const handleToggleStatus = (statusCode: string, active: boolean) => {
+    if (!activeMessage) return
+    const messageId = activeMessage.id
+    closeMenu()
+    void runAction(() =>
+      active
+        ? actions.removeStatus.mutateAsync({ messageId, statusCode })
+        : actions.setStatus.mutateAsync({ messageId, statusCode })
+    )
+  }
+
+  const handleClearStatuses = () => {
+    if (!activeMessage) return
+    const messageId = activeMessage.id
+    const codes = [...activeMessage.annotations.statuses]
+    closeMenu()
+    for (const statusCode of codes) {
+      void runAction(() => actions.removeStatus.mutateAsync({ messageId, statusCode }))
+    }
+  }
+
+  const handleLocate = () => {
+    if (!activeMessage) return
+    const messageId = activeMessage.id
+    closeMenu()
     onClose()
-    onNavigate(message.id)
+    onNavigate(messageId)
   }
 
   return (
@@ -189,6 +257,7 @@ export default function MarkedMessagesDrawer({
             hasMore={marked.hasNextPage}
             onLoadOlder={() => void marked.fetchNextPage()}
             statusDefs={statusDefs}
+            selectedMessageId={activeMessage?.id ?? null}
             onLongPress={pickMessage}
             emojiLookup={emojiLookup}
             onEmojiDictionaryStale={invalidateVersion}
@@ -203,6 +272,19 @@ export default function MarkedMessagesDrawer({
           />
         )}
       </Box>
+      <MessageActionSheet
+        open={Boolean(activeMessage)}
+        message={activeMessage}
+        mode='menu'
+        anchorEl={menuAnchorEl}
+        onClose={closeMenu}
+        onLocate={handleLocate}
+        onToggleAction={handleToggleAction}
+        onToggleStatus={handleToggleStatus}
+        onClearStatuses={handleClearStatuses}
+        statusOptions={(statusDefs ?? []).map(d => ({ code: d.code, label: d.label, tone: d.tone }))}
+        labels={actionLabels}
+      />
     </Drawer>
   )
 }

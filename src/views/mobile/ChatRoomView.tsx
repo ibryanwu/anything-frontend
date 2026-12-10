@@ -94,6 +94,7 @@ type Dict = {
       status: string
       messageTags: string
       clearTags: string
+      locate?: string
     }
     comments: { placeholder: string; send: string; empty: string }
     bindParticipant?: { title: string; hint: string; confirm: string }
@@ -721,6 +722,8 @@ export default function ChatRoomView({
         onClose={() => setMarksDrawerOpen(false)}
         conversationId={conversationId}
         labels={markedFilterLabels}
+        actionLabels={dictionary.chat.actionSheet}
+        errorDict={dictionary.chat.errors}
         statusDefs={statusDefs}
         onNavigate={messageId => void navigateToMessage(messageId)}
       />

@@ -13,6 +13,7 @@ import StarIcon from '@mui/icons-material/Star'
 import StarBorderOutlinedIcon from '@mui/icons-material/StarBorderOutlined'
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
+import MyLocationIcon from '@mui/icons-material/MyLocation'
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined'
 
 import type { MessageAction, TimelineMessage } from '@/services/chat'
@@ -34,6 +35,7 @@ export type ActionMenuLabels = {
   status: string
   messageTags: string
   clearTags: string
+  locate?: string
 }
 
 type Props = {
@@ -44,7 +46,10 @@ type Props = {
   onToggleAction: (action: MessageAction, active: boolean) => void
   onToggleStatus: (code: string, active: boolean) => void
   onClearStatuses: () => void
-  onOpenComments: () => void
+  /** Omit to hide the comments entry (e.g. in the marked-messages drawer). */
+  onOpenComments?: () => void
+  /** Omit to hide the locate entry. */
+  onLocate?: () => void
   onCopy: () => void
   onHide?: () => void
 }
@@ -117,6 +122,7 @@ export default function MessageActionMenuContent({
   onToggleStatus,
   onClearStatuses,
   onOpenComments,
+  onLocate,
   onCopy,
   onHide
 }: Props) {
@@ -158,13 +164,22 @@ export default function MessageActionMenuContent({
           activeLabel={labels.unfavorite}
           onClick={() => onToggleAction('FAVORITE', ann.favorited)}
         />
-        <QuickAction
-          icon={<ChatBubbleOutlineIcon fontSize='small' />}
-          label={
-            ann.commentCount > 0 ? `${labels.comments} ${ann.commentCount}` : labels.comments
-          }
-          onClick={onOpenComments}
-        />
+        {onLocate ? (
+          <QuickAction
+            icon={<MyLocationIcon fontSize='small' />}
+            label={labels.locate ?? '定位'}
+            onClick={onLocate}
+          />
+        ) : null}
+        {onOpenComments ? (
+          <QuickAction
+            icon={<ChatBubbleOutlineIcon fontSize='small' />}
+            label={
+              ann.commentCount > 0 ? `${labels.comments} ${ann.commentCount}` : labels.comments
+            }
+            onClick={onOpenComments}
+          />
+        ) : null}
         <QuickAction
           icon={<ContentCopyIcon fontSize='small' />}
           label={labels.copy}
