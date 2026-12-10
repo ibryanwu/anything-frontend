@@ -68,6 +68,7 @@ export default function MessageList({
   shellSx
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
   const atBottomRef = useRef(true)
   const prevLenRef = useRef(messages.length)
@@ -75,6 +76,8 @@ export default function MessageList({
   const loadingOlderIntentRef = useRef(false)
   /** Jump to latest messages once when the room first has content. */
   const pendingInitialBottomRef = useRef(true)
+  const scrollTargetActiveRef = useRef(false)
+  scrollTargetActiveRef.current = Boolean(scrollToMessageId || scrollToDateKey)
   const [showNewChip, setShowNewChip] = useState(false)
 
   const captureLoadOlderAnchor = useCallback((anchorMessageId?: string) => {
@@ -153,6 +156,7 @@ export default function MessageList({
 
   useEffect(() => {
     const el = scrollRef.current
+    const content = contentRef.current
     if (!el) return
 
     const onScroll = () => {
@@ -163,8 +167,25 @@ export default function MessageList({
 
     el.addEventListener('scroll', onScroll, { passive: true })
 
-    return () => el.removeEventListener('scroll', onScroll)
-  }, [isNearBottom])
+    if (typeof ResizeObserver === 'undefined') {
+      return () => el.removeEventListener('scroll', onScroll)
+    }
+
+    const ro = new ResizeObserver(() => {
+      if (loadingOlderIntentRef.current || scrollTargetActiveRef.current) return
+      if (pendingInitialBottomRef.current || atBottomRef.current) {
+        el.scrollTop = el.scrollHeight
+      }
+    })
+
+    ro.observe(el)
+    if (content) ro.observe(content)
+
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      ro.disconnect()
+    }
+  }, [isNearBottom, loading])
 
   useEffect(() => {
     if (loading) {
@@ -216,6 +237,7 @@ export default function MessageList({
   useEffect(() => {
     if (scrollToMessageId) {
       pendingInitialBottomRef.current = false
+      atBottomRef.current = false
       const run = () => {
         const el = document.getElementById(`msg-${scrollToMessageId}`)
         if (el) {
@@ -229,6 +251,7 @@ export default function MessageList({
     }
     if (scrollToDateKey) {
       pendingInitialBottomRef.current = false
+      atBottomRef.current = false
       const el = document.getElementById(`day-${scrollToDateKey}`)
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -280,40 +303,42 @@ export default function MessageList({
         className='flex flex-col'
         sx={{ ...messageListScrollSx, overflowAnchor: 'none' }}
       >
-        {hasMore ? (
-          <Box key='older' className='flex justify-center py-2'>
-            <Button
-              size='small'
-              disabled={loadingMore}
-              onClick={() => requestLoadOlder()}
-              sx={{ color: CHAT_C.textSecondary }}
-            >
-              {loadingMore ? '加载中…' : '更早消息'}
-            </Button>
-          </Box>
-        ) : null}
-        {rows.map(row =>
-          row.kind === 'day' ? (
-            <DayDivider key={`d-${row.dateKey}`} dateKey={row.dateKey} label={row.label} />
-          ) : (
-            <MessageBubble
-              key={row.message.id || row.message.timelineSeq}
-              message={row.message}
-              statusDefs={statusDefs}
-              groupMeta={groupMeta.get(row.message.id) ?? { isFirstInGroup: true, isLastInGroup: true }}
-              isFirstInTimeline={row.message.id === messages[0]?.id}
-              selected={selectedMessageId === row.message.id}
-              flashing={flashMessageId === row.message.id}
-              onLongPress={onLongPress}
-              onCommentsClick={onCommentsClick}
-              onRetry={onRetry}
-              onGiftReplay={onGiftReplay}
-              emojiLookup={emojiLookup}
-              onEmojiDictionaryStale={onEmojiDictionaryStale}
-            />
-          )
-        )}
-        <div key='end' ref={endRef} />
+        <Box ref={contentRef} component='div' className='flex flex-col'>
+          {hasMore ? (
+            <Box key='older' className='flex justify-center py-2'>
+              <Button
+                size='small'
+                disabled={loadingMore}
+                onClick={() => requestLoadOlder()}
+                sx={{ color: CHAT_C.textSecondary }}
+              >
+                {loadingMore ? '加载中…' : '更早消息'}
+              </Button>
+            </Box>
+          ) : null}
+          {rows.map(row =>
+            row.kind === 'day' ? (
+              <DayDivider key={`d-${row.dateKey}`} dateKey={row.dateKey} label={row.label} />
+            ) : (
+              <MessageBubble
+                key={row.message.id || row.message.timelineSeq}
+                message={row.message}
+                statusDefs={statusDefs}
+                groupMeta={groupMeta.get(row.message.id) ?? { isFirstInGroup: true, isLastInGroup: true }}
+                isFirstInTimeline={row.message.id === messages[0]?.id}
+                selected={selectedMessageId === row.message.id}
+                flashing={flashMessageId === row.message.id}
+                onLongPress={onLongPress}
+                onCommentsClick={onCommentsClick}
+                onRetry={onRetry}
+                onGiftReplay={onGiftReplay}
+                emojiLookup={emojiLookup}
+                onEmojiDictionaryStale={onEmojiDictionaryStale}
+              />
+            )
+          )}
+          <div key='end' ref={endRef} />
+        </Box>
       </Box>
       {showNewChip ? <NewMessagesChip onClick={() => scrollToEnd()} /> : null}
     </Box>

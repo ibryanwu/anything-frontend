@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import Drawer from '@mui/material/Drawer'
 import Paper from '@mui/material/Paper'
 
+import ChatImageViewer from '@/components/chat/ChatImageViewer'
 import MessageActionMenuContent, { type ActionMenuLabels } from '@/components/chat/MessageActionMenuContent'
 import type { MessageAction, TimelineMessage } from '@/services/chat'
 import { CHAT_UI, chatBottomDrawerChromeSx } from '@/components/chat/chat-ui-tokens'
@@ -49,16 +50,23 @@ export default function MessageActionSheet({
   const theme = useTheme()
   const chatMode = theme.palette.mode === 'dark' ? 'dark' : 'light'
   const portalSheetSx = chatPortalDrawerPaperSx(chatMode)
+  const [previewSrc, setPreviewSrc] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!open || mode !== 'menu') return
+    if (!open || mode !== 'menu') {
+      setPreviewSrc(null)
+    }
+  }, [open, mode, message?.id])
+
+  useEffect(() => {
+    if (!open || mode !== 'menu' || previewSrc) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
 
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, mode, onClose])
+  }, [open, mode, previewSrc, onClose])
 
   const menu = message && mode === 'menu' ? (
     <MessageActionMenuContent
@@ -72,6 +80,7 @@ export default function MessageActionSheet({
       onOpenComments={onOpenComments}
       onLocate={onLocate}
       onHide={onHide}
+      onImageClick={setPreviewSrc}
       onCopy={() => {
         void navigator.clipboard?.writeText(message.bodyRaw)
         onClose()
@@ -105,25 +114,28 @@ export default function MessageActionSheet({
   }
 
   return (
-    <Drawer
-      anchor='bottom'
-      open={open && Boolean(menu)}
-      onClose={onClose}
-      slotProps={{
-        transition: { timeout: { enter: duration, exit: duration } },
-        paper: {
-          sx: {
-            ...chatBottomDrawerChromeSx,
-            bgcolor: CHAT_C.actionMenuBg,
-            color: CHAT_C.actionMenuFg,
-            borderTop: `1px solid ${CHAT_C.actionMenuBorder}`
+    <>
+      <Drawer
+        anchor='bottom'
+        open={open && Boolean(menu)}
+        onClose={onClose}
+        slotProps={{
+          transition: { timeout: { enter: duration, exit: duration } },
+          paper: {
+            sx: {
+              ...chatBottomDrawerChromeSx,
+              bgcolor: CHAT_C.actionMenuBg,
+              color: CHAT_C.actionMenuFg,
+              borderTop: `1px solid ${CHAT_C.actionMenuBorder}`
+            }
           }
-        }
-      }}
-    >
-      <Paper elevation={0} sx={{ width: '100%', bgcolor: CHAT_C.actionMenuBg, color: CHAT_C.actionMenuFg }}>
-        {menu}
-      </Paper>
-    </Drawer>
+        }}
+      >
+        <Paper elevation={0} sx={{ width: '100%', bgcolor: CHAT_C.actionMenuBg, color: CHAT_C.actionMenuFg }}>
+          {menu}
+        </Paper>
+      </Drawer>
+      <ChatImageViewer src={previewSrc} onClose={() => setPreviewSrc(null)} />
+    </>
   )
 }

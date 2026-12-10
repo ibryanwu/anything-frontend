@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import Box from '@mui/material/Box'
 import ChatSenderAvatar from '@/components/chat/ChatSenderAvatar'
 import CircularProgress from '@mui/material/CircularProgress'
@@ -9,7 +9,6 @@ import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline'
 import FavoriteIcon from '@mui/icons-material/Favorite'
 
 import CandleIcon from './CandleIcon'
-import ChatImageViewer from './ChatImageViewer'
 import MessageContent from './MessageContent'
 import MessageAnnotationsBar from './MessageAnnotationsBar'
 import MessageCommentsPreview from './MessageCommentsPreview'
@@ -92,7 +91,6 @@ export default function MessageBubble({
   const mine = message.sender.isSelf
   const rowRef = useRef<HTMLDivElement>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [previewSrc, setPreviewSrc] = useState<string | null>(null)
   const showAvatar = groupMeta.isLastInGroup
   const showFooter = groupMeta.isLastInGroup
   const showAnnotationIcons =
@@ -165,7 +163,7 @@ export default function MessageBubble({
   const renderPartBubble = (part: MessageDisplayPart, partIndex: number) => {
     const isImagePart = part.kind === 'image'
     const showDecorations = partIndex === decorationPartIndex
-    const opensMenu = Boolean(onLongPress) && !isImagePart
+    const opensMenu = Boolean(onLongPress)
 
     return (
       <Box
@@ -232,7 +230,6 @@ export default function MessageBubble({
               ? () => onGiftReplay(message)
               : undefined
           }
-          onImageClick={setPreviewSrc}
         />
       </Box>
     )
@@ -310,25 +307,22 @@ export default function MessageBubble({
   )
 
   return (
-    <>
-      <Box
-        id={`msg-${message.id}`}
-        ref={rowRef}
-        className='group flex'
-        sx={{
-          px: `${CHAT_UI.rowPx}px`,
-          mt: `${marginTop}px`,
-          justifyContent: mine ? 'flex-end' : 'flex-start',
-          gap: `${CHAT_UI.rowGap}px`,
-          alignItems: 'flex-end',
-          minWidth: 0
-        }}
-      >
-        {!mine ? <AvatarSlot mine={false} visible={showAvatar} message={message} /> : null}
-        {messageColumn}
-        {mine ? <AvatarSlot mine visible={showAvatar} message={message} /> : null}
-      </Box>
-      <ChatImageViewer src={previewSrc} onClose={() => setPreviewSrc(null)} />
-    </>
+    <Box
+      id={`msg-${message.id}`}
+      ref={rowRef}
+      className='group flex'
+      sx={{
+        px: `${CHAT_UI.rowPx}px`,
+        mt: `${marginTop}px`,
+        justifyContent: mine ? 'flex-end' : 'flex-start',
+        gap: `${CHAT_UI.rowGap}px`,
+        alignItems: 'flex-end',
+        minWidth: 0
+      }}
+    >
+      {!mine ? <AvatarSlot mine={false} visible={showAvatar} message={message} /> : null}
+      {messageColumn}
+      {mine ? <AvatarSlot mine visible={showAvatar} message={message} /> : null}
+    </Box>
   )
 }

@@ -17,6 +17,7 @@ import MyLocationIcon from '@mui/icons-material/MyLocation'
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined'
 
 import type { MessageAction, TimelineMessage } from '@/services/chat'
+import { resolveAssetUrl } from '@/lib/assets/resolve-asset-url'
 import { CHAT_UI } from '@/components/chat/chat-ui-tokens'
 import { CHAT_C } from '@/components/chat/chat-color-vars'
 import { statusMenuIcons } from '@/lib/chat/status-menu-icons'
@@ -52,6 +53,7 @@ type Props = {
   onLocate?: () => void
   onCopy: () => void
   onHide?: () => void
+  onImageClick?: (src: string) => void
 }
 
 function QuickAction({
@@ -124,10 +126,17 @@ export default function MessageActionMenuContent({
   onOpenComments,
   onLocate,
   onCopy,
-  onHide
+  onHide,
+  onImageClick
 }: Props) {
   const ann = message.annotations
   const hasStatuses = ann.statuses.length > 0
+  const imageUrls = message.segments.flatMap(seg => {
+    if (seg.type !== 'image') return []
+    const src = seg.assetUrl ?? resolveAssetUrl(seg.raw.replace(/^\[image:(.+)\]$/, '$1'))
+
+    return src ? [src] : []
+  })
 
   return (
     <Box
@@ -139,6 +148,40 @@ export default function MessageActionMenuContent({
         color: CHAT_C.actionMenuFg
       }}
     >
+      {imageUrls.length > 0 ? (
+        <>
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: imageUrls.length === 1 ? 'center' : 'flex-start',
+              gap: 1,
+              overflowX: 'auto',
+              pb: 0.25
+            }}
+          >
+            {imageUrls.map((src, index) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={`${src}-${index}`}
+                src={src}
+                alt=''
+                draggable={false}
+                onClick={() => onImageClick?.(src)}
+                style={{
+                  maxHeight: 160,
+                  maxWidth: '100%',
+                  borderRadius: 8,
+                  objectFit: 'contain',
+                  flexShrink: 0,
+                  cursor: onImageClick ? 'zoom-in' : undefined
+                }}
+              />
+            ))}
+          </Box>
+          <Divider sx={{ my: 1.25, borderColor: CHAT_C.actionMenuBorder }} />
+        </>
+      ) : null}
       <Box sx={{ display: 'flex', width: '100%', gap: 0.5 }}>
         <QuickAction
           active={ann.liked}

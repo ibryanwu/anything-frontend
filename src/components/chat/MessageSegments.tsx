@@ -97,11 +97,15 @@ export default function MessageSegments({
                     }
                   : undefined
               }
-              onTouchStart={e => e.stopPropagation()}
-              onContextMenu={e => {
-                e.preventDefault()
-                e.stopPropagation()
-              }}
+              onTouchStart={onImageClick ? e => e.stopPropagation() : undefined}
+              onContextMenu={
+                onImageClick
+                  ? e => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                    }
+                  : undefined
+              }
               draggable={false}
             />
           ) : (

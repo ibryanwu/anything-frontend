@@ -624,6 +624,7 @@ export default function ChatRoomView({
         ) : null}
       </Box>
       <MessageList
+        key={conversationId}
         messages={messages}
         loading={timeline.isLoading}
         loadingMore={timeline.isFetchingNextPage}
