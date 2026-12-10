@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
         locale: false
       },
       {
-        source: '/((?!(?:en|fr|ar|front-pages|favicon.ico)\\b)):path',
+        source: '/((?!(?:en|fr|ar|front-pages|favicon.ico|apple-touch-icon.png|favicon-32x32.png|manifest.webmanifest)\\b)):path',
         destination: '/en/:path',
         permanent: true,
         locale: false
