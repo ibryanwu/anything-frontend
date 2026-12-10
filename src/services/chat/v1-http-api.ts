@@ -32,6 +32,8 @@ import type {
   TimelineMessagesPage,
   MessageContextParams,
   MessageContextPage,
+  SearchMessagesParams,
+  SearchMessagesPage,
   GiftCatalogPage,
   GiftCatalogItem,
   GiftManageEntry,
@@ -96,6 +98,28 @@ return Array.isArray(data) ? data : data.items
     return {
       items: withComments(items),
       pageInfo: pageInfo as TimelineMessagesPage['pageInfo']
+    }
+  },
+
+  async searchMessages(params: SearchMessagesParams) {
+    const { conversationId, signal, ...query } = params
+    const data = await chatV1Get<SearchMessagesPage>(
+      `/conversations/${conversationId}/search`,
+      { params: query, signal }
+    )
+
+    return {
+      conversationId: data.conversationId ?? conversationId,
+      displayTimezone: data.displayTimezone,
+      items: (data.items ?? []).map(m => ({
+        ...m,
+        comments: normalizeMessageComments(m.comments)
+      })),
+      pageInfo: {
+        nextCursor: data.pageInfo?.nextCursor ?? null,
+        hasMore: Boolean(data.pageInfo?.hasMore),
+        snapshotToken: data.pageInfo?.snapshotToken ?? null
+      }
     }
   },
 

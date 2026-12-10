@@ -16,6 +16,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import FilterListIcon from '@mui/icons-material/FilterList'
 import FormatListBulletedIcon from '@mui/icons-material/FormatListBulleted'
 import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined'
+import SearchIcon from '@mui/icons-material/Search'
 import SettingsIcon from '@mui/icons-material/Settings'
 import { useParams, useRouter } from 'next/navigation'
 import { toast } from 'react-toastify'
@@ -35,6 +36,9 @@ import PresenceJoinFlyBanner from '@/components/chat/PresenceJoinFlyBanner'
 import MarkedMessagesDrawer, {
   type MarkedMessagesDrawerLabels
 } from '@/components/chat/MarkedMessagesDrawer'
+import MessageSearchDrawer, {
+  type MessageSearchDrawerLabels
+} from '@/components/chat/MessageSearchDrawer'
 import MessageList from '@/components/chat/MessageList'
 import PinnedMessagesBar from '@/components/chat/PinnedMessagesBar'
 import ChatThemeScope from '@/components/chat/ChatThemeScope'
@@ -100,6 +104,7 @@ type Dict = {
     bindParticipant?: { title: string; hint: string; confirm: string }
     pinnedBar?: { expand: string; countTemplate: string; unpin: string }
     markedFilter?: MarkedMessagesDrawerLabels & { button?: string }
+    search?: Partial<MessageSearchDrawerLabels> & { deletedMessage?: string }
     import?: ConversationImportLabels
     connection?: {
       mock: string
@@ -166,6 +171,11 @@ export default function ChatRoomView({
   const [importOpen, setImportOpen] = useState(false)
   const [importRunning, setImportRunning] = useState(false)
   const [marksDrawerOpen, setMarksDrawerOpen] = useState(false)
+  const [searchDrawerOpen, setSearchDrawerOpen] = useState(false)
+
+  useEffect(() => {
+    setSearchDrawerOpen(false)
+  }, [conversationId])
 
   const handleScrolledToMessage = useCallback(() => setScrollToMessageId(null), [])
   const handleScrolledToDate = useCallback(() => setScrollToDateKey(null), [])
@@ -225,6 +235,15 @@ export default function ChatRoomView({
       ...dictionary.chat.markedFilter?.marks
     }
   }
+  const searchLabels: MessageSearchDrawerLabels = {
+    button: dictionary.chat.search?.button ?? '搜索聊天记录',
+    placeholder: dictionary.chat.search?.placeholder ?? '搜索聊天记录，多个关键词用空格分隔',
+    close: dictionary.chat.search?.close ?? '关闭',
+    clear: dictionary.chat.search?.clear ?? '清空',
+    hint: dictionary.chat.search?.hint ?? '输入关键词搜索当前对话消息',
+    empty: dictionary.chat.search?.empty ?? '未找到相关消息',
+    loadMore: dictionary.chat.search?.loadMore ?? '加载更多'
+  }
   const membership = useMemo(() => {
     const userId = chatMe?.id ?? chatSession?.userId
     if (!userId || !members?.length) return { isMember: false, isOwner: false }
@@ -271,7 +290,7 @@ export default function ChatRoomView({
   }, [flashMessageId])
 
   const navigateToMessage = useCallback(
-    async (messageId: string) => {
+    async (messageId: string, snapshotToken?: string | null) => {
       setDateFilter({})
       setScrollToDateKey(null)
       const tz = getDisplayTimezone()
@@ -283,7 +302,8 @@ export default function ChatRoomView({
             messageId,
             displayTimezone: tz,
             before: 25,
-            after: 25
+            after: 25,
+            ...(snapshotToken ? { snapshotToken } : {})
           })
           setSupplementalMessages(prev => {
             const map = new Map(prev.map(m => [m.id, m]))
@@ -294,6 +314,10 @@ export default function ChatRoomView({
             return [...map.values()]
           })
         } catch (e) {
+          if (e instanceof ChatV1HttpError && (e.status === 404 || e.code === 'NOT_FOUND')) {
+            toast.error(dictionary.chat.search?.deletedMessage ?? '该消息已被删除')
+            return
+          }
           const code = e instanceof ChatV1HttpError ? e.code : 'UNKNOWN'
           toast.error(chatErrorMessage(code, dictionary.chat.errors))
 
@@ -303,7 +327,7 @@ export default function ChatRoomView({
       setFlashMessageId(messageId)
       setScrollToMessageId(messageId)
     },
-    [conversationId, dictionary.chat.errors, messages]
+    [conversationId, dictionary.chat.errors, dictionary.chat.search?.deletedMessage, messages]
   )
 
   const theme = useTheme()
@@ -479,6 +503,25 @@ export default function ChatRoomView({
                 sx={chatToolIconButtonSx}
               >
                 <FilterListIcon />
+              </IconButton>
+            )}
+            {showToolbarTooltip ? (
+              <Tooltip title={searchLabels.button ?? '搜索聊天记录'}>
+                <IconButton
+                  onClick={() => setSearchDrawerOpen(true)}
+                  aria-label={searchLabels.button ?? '搜索聊天记录'}
+                  sx={chatToolIconButtonSx}
+                >
+                  <SearchIcon />
+                </IconButton>
+              </Tooltip>
+            ) : (
+              <IconButton
+                onClick={() => setSearchDrawerOpen(true)}
+                aria-label={searchLabels.button ?? '搜索聊天记录'}
+                sx={chatToolIconButtonSx}
+              >
+                <SearchIcon />
               </IconButton>
             )}
             <Divider
@@ -726,6 +769,17 @@ export default function ChatRoomView({
         errorDict={dictionary.chat.errors}
         statusDefs={statusDefs}
         onNavigate={messageId => void navigateToMessage(messageId)}
+      />
+      <MessageSearchDrawer
+        open={searchDrawerOpen}
+        onClose={() => setSearchDrawerOpen(false)}
+        conversationId={conversationId}
+        labels={searchLabels}
+        errorDict={dictionary.chat.errors}
+        onSelectMessage={(messageId, snapshotToken) => {
+          setSearchDrawerOpen(false)
+          void navigateToMessage(messageId, snapshotToken)
+        }}
       />
       <GiftEffectOverlay />
       <PresenceJoinFlyBanner

@@ -188,6 +188,37 @@ return {
     }
   },
 
+  async searchMessages(params) {
+    await delay(80)
+    const terms = [...new Set(params.q.trim().split(/\s+/).filter(Boolean))].slice(0, 8)
+    const all = [...(messagesStore[params.conversationId] ?? [])]
+      .filter(m => {
+        const text = (m.bodyRaw ?? '').toLowerCase()
+        return terms.length > 0 && terms.every(t => text.includes(t.toLowerCase()))
+      })
+      .sort((a, b) => b.sentAt.localeCompare(a.sentAt) || Number(b.timelineSeq) - Number(a.timelineSeq))
+
+    const limit = params.limit ?? 20
+    const offset = params.cursor ? Number.parseInt(params.cursor, 10) || 0 : 0
+    const slice = all.slice(offset, offset + limit)
+    const nextOffset = offset + slice.length
+    const hasMore = nextOffset < all.length
+
+    return {
+      conversationId: params.conversationId,
+      displayTimezone: params.displayTimezone,
+      items: withEmbeddedComments(slice).map(m => ({
+        ...m,
+        snippet: m.bodyRaw.length > 160 ? `${m.bodyRaw.slice(0, 160)}…` : m.bodyRaw
+      })),
+      pageInfo: {
+        nextCursor: hasMore ? String(nextOffset) : null,
+        hasMore,
+        snapshotToken: params.snapshotToken ?? 'mock-snapshot'
+      }
+    }
+  },
+
   async getMessageContext(params) {
     await delay(80)
     const all = [...(messagesStore[params.conversationId] ?? [])].sort(

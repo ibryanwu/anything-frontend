@@ -72,6 +72,16 @@
         "WISH": "许愿"
       }
     },
+    "search": {
+      "button": "搜索聊天记录",
+      "placeholder": "搜索聊天记录，多个关键词用空格分隔",
+      "close": "关闭",
+      "clear": "清空",
+      "hint": "输入关键词搜索当前对话消息",
+      "empty": "未找到相关消息",
+      "loadMore": "加载更多",
+      "deletedMessage": "该消息已被删除"
+    },
     "actionSheet": {
       "pin": "置顶",
       "unpin": "已置顶",

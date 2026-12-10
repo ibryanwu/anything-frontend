@@ -216,6 +216,38 @@ export type MessageContextPage = {
   snapshotToken?: string | null
 }
 
+export type SearchMessagesParams = {
+  conversationId: string
+  q: string
+  limit?: number
+  cursor?: string
+  snapshotToken?: string | null
+  participantId?: string
+  fromDate?: string
+  toDate?: string
+  displayTimezone?: string
+  action?: string
+  status?: string
+  signal?: AbortSignal
+}
+
+export type SearchMessageItem = TimelineMessage & {
+  snippet?: string
+}
+
+export type SearchMessagesPageInfo = {
+  nextCursor?: string | null
+  hasMore: boolean
+  snapshotToken?: string | null
+}
+
+export type SearchMessagesPage = {
+  conversationId: string
+  displayTimezone?: string
+  items: SearchMessageItem[]
+  pageInfo: SearchMessagesPageInfo
+}
+
 export type TimelineDay = {
   dateKey: string
   messageCount?: number
@@ -533,6 +565,7 @@ export type ChatV1Api = {
   deleteConversation: (id: string) => Promise<void>
   getConversation: (id: string) => Promise<ConversationDetail>
   listMessages: (params: ListTimelineMessagesParams) => Promise<TimelineMessagesPage>
+  searchMessages: (params: SearchMessagesParams) => Promise<SearchMessagesPage>
   getMessageContext: (params: MessageContextParams) => Promise<MessageContextPage>
   listPinnedMessages: (conversationId: string, displayTimezone?: string) => Promise<TimelineMessage[]>
   listMarkedMessages: (params: ListMarkedMessagesParams) => Promise<TimelineMessagesPage>
