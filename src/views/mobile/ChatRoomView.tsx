@@ -166,6 +166,9 @@ export default function ChatRoomView({
   const [importRunning, setImportRunning] = useState(false)
   const [marksDrawerOpen, setMarksDrawerOpen] = useState(false)
 
+  const handleScrolledToMessage = useCallback(() => setScrollToMessageId(null), [])
+  const handleScrolledToDate = useCallback(() => setScrollToDateKey(null), [])
+
   const removeSupplementalMessage = useCallback((messageId: string) => {
     setSupplementalMessages(prev => prev.filter(m => m.id !== messageId))
   }, [])
@@ -183,6 +186,22 @@ export default function ChatRoomView({
   const { data: chatMe } = useChatMe()
   const { data: chatSession } = useChatSession()
   const timeline = useTimelineMessages(conversationId, dateFilter)
+  const isSingleDaySelected = Boolean(dateFilter.fromDate && dateFilter.fromDate === dateFilter.toDate)
+
+  useEffect(() => {
+    if (!isSingleDaySelected) return
+    if (timeline.isLoading || timeline.isFetchingNextPage || timeline.isError) return
+    if (!timeline.hasNextPage) return
+
+    void timeline.fetchNextPage()
+  }, [
+    isSingleDaySelected,
+    timeline.isLoading,
+    timeline.isFetchingNextPage,
+    timeline.isError,
+    timeline.hasNextPage,
+    timeline.fetchNextPage
+  ])
   const pinnedQuery = usePinnedMessages(conversationId)
   const { data: timelineDays } = useTimelineDays(conversationId)
   const { data: statusDefs } = useMessageStatusDefinitions()
@@ -572,7 +591,7 @@ export default function ChatRoomView({
         }
         flashMessageId={flashMessageId}
         scrollToMessageId={scrollToMessageId}
-        onScrolledToMessage={() => setScrollToMessageId(null)}
+        onScrolledToMessage={handleScrolledToMessage}
         onLongPress={openSheet}
         onCommentsClick={m => {
           setActiveMessage(m)
@@ -580,6 +599,7 @@ export default function ChatRoomView({
           setSheetOpen(true)
         }}
         scrollToDateKey={scrollToDateKey}
+        onScrolledToDate={handleScrolledToDate}
         onRetry={m => {
           const gift = getGiftSegmentFromMessage(m)
           if (m._clientFailed && (m._clientGiftCode || gift)) {

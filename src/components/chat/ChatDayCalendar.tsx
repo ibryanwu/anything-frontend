@@ -33,10 +33,6 @@ type CalendarDayProps = PickersDayProps & {
   dayCounts?: Map<string, number>
 }
 
-function formatDayCount(count: number): string {
-  return count > 999 ? '999+' : String(count)
-}
-
 function CalendarDay(props: CalendarDayProps) {
   const { day, outsideCurrentMonth, selected, disabled, dayCounts, ...other } = props
   const count = !outsideCurrentMonth && !disabled ? dayCounts?.get(day.format('YYYY-MM-DD')) : undefined
@@ -72,7 +68,7 @@ function CalendarDay(props: CalendarDayProps) {
             color: selected ? 'rgba(255, 255, 255, 0.85)' : CHAT_C.primaryText
           }}
         >
-          {formatDayCount(count)}
+          {count}
         </Box>
       ) : null}
     </PickersDay>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Box from '@mui/material/Box'
 import Drawer from '@mui/material/Drawer'
 import IconButton from '@mui/material/IconButton'
@@ -12,7 +12,7 @@ import MenuItem from '@mui/material/MenuItem'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
-import { useTheme } from '@mui/material/styles'
+import { keyframes, useTheme } from '@mui/material/styles'
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined'
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
@@ -25,6 +25,19 @@ import { getDisplayTimezone } from '@/lib/chat/display-timezone'
 import { sortPinnedMessages } from '@/lib/chat/sort-pinned-messages'
 import { summarizeMessage } from '@/lib/chat/message-summary'
 import type { TimelineMessage } from '@/services/chat'
+
+const ROTATE_INTERVAL_MS = 3500
+
+const pinnedSlideIn = keyframes`
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+`
 
 export type PinnedBarLabels = {
   expand: string
@@ -138,12 +151,26 @@ export default function PinnedMessagesBar({ items, labels, onNavigate, onUnpin }
   const portalSheetSx = chatPortalDrawerPaperSx(theme.palette.mode === 'dark' ? 'dark' : 'light')
   const showTooltip = useMediaQuery(theme.breakpoints.up('sm'))
   const [panelOpen, setPanelOpen] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(0)
+  const [paused, setPaused] = useState(false)
 
   const sorted = useMemo(() => sortPinnedMessages(items), [items])
+
+  useEffect(() => {
+    if (sorted.length <= 1 || panelOpen || paused) return
+
+    const timer = window.setInterval(() => {
+      setActiveIndex(prev => (prev + 1) % sorted.length)
+    }, ROTATE_INTERVAL_MS)
+
+    return () => window.clearInterval(timer)
+  }, [sorted.length, panelOpen, paused])
+
   if (!sorted.length) return null
 
-  const latest = sorted[0]
-  const { text: latestSummary } = summarizeMessage(latest, 40)
+  const safeIndex = activeIndex % sorted.length
+  const current = sorted[safeIndex]
+  const { text: currentSummary } = summarizeMessage(current, 40)
   const countLabel = labels.countTemplate.replace('{count}', String(sorted.length))
 
   const closePanel = () => setPanelOpen(false)
@@ -167,6 +194,8 @@ export default function PinnedMessagesBar({ items, labels, onNavigate, onUnpin }
     <>
       <Box
         className='flex min-h-0 items-center'
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
         sx={{
           gap: 1,
           px: 1.5,
@@ -182,26 +211,30 @@ export default function PinnedMessagesBar({ items, labels, onNavigate, onUnpin }
         >
           {countLabel}
         </Typography>
-        <Typography
-          component='button'
-          type='button'
-          variant='body2'
-          onClick={() => onNavigate(latest.id)}
-          className='min-w-0 flex-1 truncate text-left'
-          sx={{
-            border: 0,
-            p: 0,
-            m: 0,
-            bgcolor: 'transparent',
-            cursor: 'pointer',
-            color: CHAT_C.text,
-            font: 'inherit',
-            fontSize: 14,
-            '&:hover': { textDecoration: 'underline', textUnderlineOffset: 2 }
-          }}
-        >
-          {latestSummary}
-        </Typography>
+        <Box className='min-w-0 flex-1 overflow-hidden'>
+          <Typography
+            key={current.id}
+            component='button'
+            type='button'
+            variant='body2'
+            onClick={() => onNavigate(current.id)}
+            className='block w-full truncate text-left'
+            sx={{
+              border: 0,
+              p: 0,
+              m: 0,
+              bgcolor: 'transparent',
+              cursor: 'pointer',
+              color: CHAT_C.text,
+              font: 'inherit',
+              fontSize: 14,
+              animation: sorted.length > 1 ? `${pinnedSlideIn} 320ms cubic-bezier(0.22, 1, 0.36, 1)` : undefined,
+              '&:hover': { textDecoration: 'underline', textUnderlineOffset: 2 }
+            }}
+          >
+            {currentSummary}
+          </Typography>
+        </Box>
         {showTooltip ? <Tooltip title={labels.expand}>{expandBtn}</Tooltip> : expandBtn}
       </Box>
 

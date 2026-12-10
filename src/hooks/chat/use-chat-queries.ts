@@ -114,7 +114,7 @@ export function useTimelineMessages(conversationId: string, filter: TimelineFilt
     queryFn: async ({ pageParam }) => {
       const params: ListTimelineMessagesParams = {
         conversationId,
-        limit: 50,
+        limit: filter.fromDate || filter.toDate ? 100 : 50,
         displayTimezone,
         fromDate: filter.fromDate,
         toDate: filter.toDate

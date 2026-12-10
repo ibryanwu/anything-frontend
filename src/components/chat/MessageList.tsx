@@ -39,6 +39,7 @@ type Props = {
   onRetry?: (message: TimelineMessage) => void
   onGiftReplay?: (message: TimelineMessage) => void
   scrollToDateKey?: string | null
+  onScrolledToDate?: () => void
   emojiLookup?: (emojiKey: string) => string | null
   onEmojiDictionaryStale?: (version: string) => void
   /** Override / extend the list shell (e.g. clear wallpaper for a parent background). */
@@ -61,6 +62,7 @@ export default function MessageList({
   onRetry,
   onGiftReplay,
   scrollToDateKey,
+  onScrolledToDate,
   emojiLookup,
   onEmojiDictionaryStale,
   shellSx
@@ -227,7 +229,11 @@ export default function MessageList({
     }
     if (scrollToDateKey) {
       pendingInitialBottomRef.current = false
-      document.getElementById(`day-${scrollToDateKey}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      const el = document.getElementById(`day-${scrollToDateKey}`)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        onScrolledToDate?.()
+      }
 
       return
     }
@@ -249,6 +255,7 @@ export default function MessageList({
   }, [
     messages.length,
     scrollToDateKey,
+    onScrolledToDate,
     scrollToMessageId,
     onScrolledToMessage,
     messages,
