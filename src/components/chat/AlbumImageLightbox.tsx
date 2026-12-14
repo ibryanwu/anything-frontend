@@ -287,11 +287,12 @@ export default function AlbumImageLightbox({
           {current ? formatSentAtLocal(current.sentAtLocal) : ''}
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          {current && onNavigateToMessage ? (
+          {current?.messageId && onNavigateToMessage ? (
             <Button
               size='small'
               onClick={() => {
                 const msgId = current.messageId
+                if (!msgId) return
                 onClose()
                 onNavigateToMessage(msgId)
               }}

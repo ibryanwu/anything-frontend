@@ -63,6 +63,7 @@ export type MarkedMessagesDrawerLabels = {
   pickEmoticonFromAlbum?: string
   pasteEmoticon?: string
   pasteEmoticonHint?: string
+  pasteAlbumHint?: string
   cancelEmoticonAdd?: string
   marks: Partial<Record<MarkFilterCode, string>>
 }
@@ -293,7 +294,9 @@ export default function MarkedMessagesDrawer({
             pickFromAlbumLabel={labels.pickEmoticonFromAlbum ?? '从相册选择'}
             pasteLabel={labels.pasteEmoticon ?? '粘贴'}
             pasteHintLabel={
-              labels.pasteEmoticonHint ?? '长按此处粘贴 GIF，或按 Cmd/Ctrl+V'
+              isEmoticons
+                ? (labels.pasteEmoticonHint ?? '长按此处粘贴 GIF，或按 Cmd/Ctrl+V')
+                : (labels.pasteAlbumHint ?? '长按此处粘贴图片，或按 Cmd/Ctrl+V')
             }
             cancelLabel={labels.cancelEmoticonAdd ?? '取消'}
             errorDict={errorDict}

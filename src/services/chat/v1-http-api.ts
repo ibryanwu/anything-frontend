@@ -233,6 +233,12 @@ return Array.isArray(data) ? data : data.items
     )
   },
 
+  async hideAlbumLibraryItem(conversationId, libraryItemId) {
+    return chatV1Delete<{ id: string; hidden: true }>(
+      `/conversations/${conversationId}/album/library-items/${libraryItemId}`
+    )
+  },
+
   async getTimelineDays(conversationId, displayTimezone) {
     const data = await chatV1Get<TimelineDay[] | { items: TimelineDay[] }>(
       `/conversations/${conversationId}/timeline-days`,
@@ -306,6 +312,40 @@ return Array.isArray(data) ? data : data.items
           objectKey: data.objectKey,
           assetUrl: data.assetUrl ?? null,
           mimeType: data.mimeType ?? 'image/jpeg'
+        }
+      ]
+    }
+
+    return []
+  },
+
+  async uploadLibraryImages(conversationId, files) {
+    const form = new FormData()
+    for (const file of files) {
+      form.append('files', file)
+    }
+
+    const data = await chatV1PostForm<{
+      items?: import('./types').ChatLibraryImageUpload[]
+      objectKey?: string
+      assetUrl?: string | null
+      mimeType?: string
+      libraryItemId?: string
+      id?: string
+    }>(`/conversations/${conversationId}/library-images`, form)
+
+    if (Array.isArray(data.items) && data.items.length) {
+      return data.items
+    }
+
+    if (data.objectKey && data.libraryItemId && data.id) {
+      return [
+        {
+          objectKey: data.objectKey,
+          assetUrl: data.assetUrl ?? null,
+          mimeType: data.mimeType ?? 'image/jpeg',
+          libraryItemId: data.libraryItemId,
+          id: data.id
         }
       ]
     }

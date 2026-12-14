@@ -16,11 +16,12 @@ import PhotoCameraIcon from '@mui/icons-material/PhotoCamera'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import { useParams, useRouter } from 'next/navigation'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'react-toastify'
 
+import { APP_VERSION } from '../../../../config/config'
 import { useToken } from '@/lib/hooks/use-token'
 import { resolveAvatarSrc } from '@/lib/assets/resolve-asset-url'
-import { useQueryClient } from '@tanstack/react-query'
 import { useUploadChatAvatar, useChatSession, useChatMe } from '@/hooks/chat/use-chat-queries'
 import { setChatMeInCache } from '@/lib/chat/chat-me-profile'
 import { isChatAdmin } from '@/lib/chat/is-chat-admin'
@@ -28,6 +29,7 @@ import { canManageGifts } from '@/lib/chat/can-manage-gifts'
 import { permissionsAtomS } from '@/stores/atom'
 import { ChatV1HttpError } from '@/services/chat'
 import { chatErrorMessage } from '@/lib/chat/error-messages'
+import client from '@/rest/client'
 import type { Locale } from '@configs/i18n'
 import { getLocalizedUrl } from '@/utils/i18n'
 import type zhDict from '@/data/dictionaries/zh.json'
@@ -80,6 +82,12 @@ export default function SettingsHubView({ dictionary }: { dictionary: Dictionary
   const [adminOpen, setAdminOpen] = useState(false)
   const permissions = useAtomValue(permissionsAtomS)
   const giftsManageOpen = useMemo(() => canManageGifts(permissions), [permissions])
+  const { data: backendVersion } = useQuery({
+    queryKey: ['backend-version'],
+    queryFn: () => client.auth.getBackendV(),
+    staleTime: Infinity,
+    retry: 1
+  })
 
   useEffect(() => {
     setAdminOpen(isChatAdmin())
@@ -89,7 +97,7 @@ export default function SettingsHubView({ dictionary }: { dictionary: Dictionary
   const me = dictionary.me
 
   return (
-    <>
+    <div className='flex min-h-full flex-col'>
       <AppBar position='static' color='default' elevation={0} sx={{ pt: 'env(safe-area-inset-top)' }}>
         <Toolbar>
           <IconButton edge='start' onClick={() => router.back()} aria-label='返回'>
@@ -183,6 +191,21 @@ export default function SettingsHubView({ dictionary }: { dictionary: Dictionary
           {dictionary.auth.logout}
         </Button>
       </div>
-    </>
+      <Typography
+        component='p'
+        sx={{
+          mt: 'auto',
+          pb: 3,
+          pt: 1,
+          fontSize: 11,
+          color: 'text.disabled',
+          letterSpacing: '0.02em',
+          textAlign: 'center'
+        }}
+      >
+        前端 {APP_VERSION}
+        {backendVersion?.version ? ` · 后端 ${backendVersion.version}` : ''}
+      </Typography>
+    </div>
   )
 }

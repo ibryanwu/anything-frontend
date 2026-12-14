@@ -72,6 +72,7 @@
       "pickEmoticonFromAlbum": "从相册选择",
       "pasteEmoticon": "粘贴",
       "pasteEmoticonHint": "长按此处粘贴 GIF，或按 Cmd/Ctrl+V",
+      "pasteAlbumHint": "长按此处粘贴图片，或按 Cmd/Ctrl+V",
       "cancelEmoticonAdd": "取消",
       "marks": {
         "LIKE": "点赞",

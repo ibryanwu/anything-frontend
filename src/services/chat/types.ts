@@ -297,6 +297,12 @@ export type ChatMessageImageUpload = {
   mimeType: string
 }
 
+/** Result of POST .../library-images (album/emoticon入库, no timeline bubble). */
+export type ChatLibraryImageUpload = ChatMessageImageUpload & {
+  libraryItemId: string
+  id: string
+}
+
 /** Chat v1 profile snapshot returned after avatar upload (no dedicated GET /me). */
 export type ChatMeProfile = {
   id: string
@@ -515,10 +521,15 @@ export type LoginHistoryItem = {
   userAgent?: string
 }
 
+export type ConversationAlbumItemSource = 'message' | 'library'
+
 export type ConversationAlbumItem = {
   id: string
-  messageId: string
-  segmentIndex: number
+  /** message = timeline segment; library = library-images only. Older payloads omit → treat as message. */
+  source?: ConversationAlbumItemSource
+  messageId: string | null
+  segmentIndex: number | null
+  libraryItemId?: string | null
   assetKey: string
   assetUrl: string | null
   mimeType?: string
@@ -573,7 +584,7 @@ export type ChatV1Api = {
   /** GIF-only gallery; response shape matches album. Cursor must not be mixed with album. */
   listConversationEmoticons: (params: ListConversationAlbumParams) => Promise<ConversationAlbumPage>
   /**
-   * Hide one image/GIF from album + emoticons lists only (OWNER).
+   * Hide one message-sourced image/GIF from album + emoticons lists only (OWNER).
    * Timeline bubble image remains visible. Idempotent.
    */
   hideAlbumItem: (
@@ -581,10 +592,17 @@ export type ChatV1Api = {
     messageId: string,
     segmentIndex: number
   ) => Promise<{ id: string; hidden: true }>
+  /** Hide one library-sourced item (OWNER). */
+  hideAlbumLibraryItem: (
+    conversationId: string,
+    libraryItemId: string
+  ) => Promise<{ id: string; hidden: true }>
   getTimelineDays: (conversationId: string, displayTimezone?: string) => Promise<TimelineDay[]>
   sendLiveMessage: (input: SendLiveMessageInput) => Promise<TimelineMessage>
   uploadMessageImage: (conversationId: string, file: File) => Promise<ChatMessageImageUpload>
   uploadMessageImages: (conversationId: string, files: File[]) => Promise<ChatMessageImageUpload[]>
+  /** Album/emoticon Tab 入库；不发时间线气泡. */
+  uploadLibraryImages: (conversationId: string, files: File[]) => Promise<ChatLibraryImageUpload[]>
   uploadAvatar: (file: File) => Promise<ChatAvatarUpload>
   messageSync: (params: MessageSyncParams) => Promise<MessageSyncPage>
   setMessageAction: (conversationId: string, messageId: string, action: MessageAction) => Promise<void>

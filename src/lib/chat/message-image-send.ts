@@ -1,7 +1,9 @@
 import { chatApi } from '@/services/chat'
-import type { ChatMessageImageUpload } from '@/services/chat'
+import type { ChatLibraryImageUpload, ChatMessageImageUpload } from '@/services/chat'
 
 export const MAX_MESSAGE_IMAGE_BYTES = 10 * 1024 * 1024
+
+const ALLOWED_STATIC_TYPES = new Set(['image/jpeg', 'image/png'])
 
 const GIF87A = [0x47, 0x49, 0x46, 0x38, 0x37, 0x61] as const
 const GIF89A = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61] as const
@@ -30,6 +32,15 @@ export async function isGifFile(file: File): Promise<boolean> {
     return hasGifMagic(file)
   }
   return false
+}
+
+/** Album Tab: jpeg/png only (GIF goes to emoticons). */
+export async function isStaticImageFile(file: File): Promise<boolean> {
+  if (await isGifFile(file)) return false
+  const mime = file.type?.toLowerCase()
+  if (mime && ALLOWED_STATIC_TYPES.has(mime)) return true
+  if (mime && mime.startsWith('image/')) return false
+  return /\.(jpe?g|png)$/i.test(file.name)
 }
 
 export function imageFilesFromClipboard(items: DataTransferItemList | undefined): File[] {
@@ -63,14 +74,22 @@ export async function imageFilesFromClipboardApi(): Promise<File[]> {
 }
 
 /**
- * Same path as composer photo send: message-images → caller sends with objectKeys.
- * Emoticon「新增」and dialog both use uploadMessageImages; send stays in the mutation hook.
+ * Composer / dialog draft upload: message-images → caller sends with objectKeys.
+ * Do not use for album/emoticon Tab「新增」(use uploadLibraryImages).
  */
 export async function uploadConversationImages(
   conversationId: string,
   files: File[]
 ): Promise<ChatMessageImageUpload[]> {
   return chatApi.uploadMessageImages(conversationId, files)
+}
+
+/** Album / emoticon Tab 入库; does not create a timeline bubble. */
+export async function uploadLibraryImages(
+  conversationId: string,
+  files: File[]
+): Promise<ChatLibraryImageUpload[]> {
+  return chatApi.uploadLibraryImages(conversationId, files)
 }
 
 export async function uploadAndSendImages(params: {

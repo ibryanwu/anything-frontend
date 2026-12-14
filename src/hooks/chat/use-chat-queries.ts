@@ -714,8 +714,26 @@ export function useHideAlbumItem(conversationId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (input: { messageId: string; segmentIndex: number; id: string }) =>
-      chatApi.hideAlbumItem(conversationId, input.messageId, input.segmentIndex),
+    mutationFn: (input: {
+      id: string
+      source?: 'message' | 'library'
+      messageId?: string | null
+      segmentIndex?: number | null
+      libraryItemId?: string | null
+    }) => {
+      const isLibrary =
+        input.source === 'library' ||
+        Boolean(input.libraryItemId) ||
+        input.id.startsWith('library:')
+      if (isLibrary) {
+        const libraryItemId = input.libraryItemId ?? input.id.replace(/^library:/, '')
+        return chatApi.hideAlbumLibraryItem(conversationId, libraryItemId)
+      }
+      if (!input.messageId || input.segmentIndex == null) {
+        return Promise.reject(new Error('INVALID_ALBUM_ITEM'))
+      }
+      return chatApi.hideAlbumItem(conversationId, input.messageId, input.segmentIndex)
+    },
     onSuccess: (_data, input) => {
       removeAlbumItemFromCaches(queryClient, conversationId, input.id)
     },

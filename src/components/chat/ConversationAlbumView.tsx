@@ -37,8 +37,9 @@ import {
   imageFilesFromClipboard,
   imageFilesFromClipboardApi,
   isGifFile,
+  isStaticImageFile,
   MAX_MESSAGE_IMAGE_BYTES,
-  uploadAndSendImages
+  uploadLibraryImages
 } from '@/lib/chat/message-image-send'
 import { ChatV1HttpError } from '@/services/chat'
 import type { ConversationAlbumItem } from '@/services/chat'
@@ -80,6 +81,7 @@ const COPY: Record<
 }
 
 const GIF_ACCEPT = 'image/gif,.gif'
+const ALBUM_ACCEPT = 'image/jpeg,image/png,.jpg,.jpeg,.png'
 
 export default function ConversationAlbumView({
   conversationId,
@@ -92,7 +94,7 @@ export default function ConversationAlbumView({
   addLabel = '新增',
   pickFromAlbumLabel = '从相册选择',
   pasteLabel = '粘贴',
-  pasteHintLabel = '长按此处粘贴 GIF，或按 Cmd/Ctrl+V',
+  pasteHintLabel,
   cancelLabel = '取消',
   errorDict,
   onNavigate,
@@ -102,8 +104,12 @@ export default function ConversationAlbumView({
   const chatMode = theme.palette.mode === 'dark' ? 'dark' : 'light'
   const portalSheetSx = chatPortalDrawerPaperSx(chatMode)
   const copy = COPY[kind]
-  const canSendEmoticon = kind === 'emoticons'
-  const canAddGif = kind === 'emoticons'
+  const fileAccept = kind === 'emoticons' ? GIF_ACCEPT : ALBUM_ACCEPT
+  const resolvedPasteHint =
+    pasteHintLabel ??
+    (kind === 'emoticons'
+      ? '长按此处粘贴 GIF，或按 Cmd/Ctrl+V'
+      : '长按此处粘贴图片，或按 Cmd/Ctrl+V')
   const album = useConversationAlbum(conversationId, { enabled, limit: 30, kind })
   const hideAlbumItem = useHideAlbumItem(conversationId)
   const sendMessage = useSendLiveMessage(conversationId)
@@ -164,16 +170,71 @@ export default function ConversationAlbumView({
     void album.refetch()
   }
 
-  const addGifFromFile = useCallback(
-    async (file: File) => {
-      if (!canAddGif || addingRef.current || sendMessage.isPending) return
+  const closeAddSheet = useCallback(() => {
+    setAddSheetOpen(false)
+    setAddSheetStep('menu')
+  }, [])
 
-      if (!(await isGifFile(file))) {
-        toast.error('仅支持 GIF 动图')
+  const mapUploadError = useCallback(
+    (e: unknown) => {
+      const invalidLabel = kind === 'emoticons' ? '请选择有效的 GIF' : '请选择有效的图片'
+      const formatLabel = kind === 'emoticons' ? '仅支持合法 GIF' : '仅支持 JPEG / PNG'
+      if (e instanceof Error && e.message === 'UPLOAD_EMPTY') {
+        toast.error(invalidLabel)
+        return
+      }
+      if (e instanceof ChatV1HttpError) {
+        if (e.status === 413) {
+          toast.error('单张不能超过 10MB')
+          return
+        }
+        if (e.status === 400 || e.code === 'VALIDATION_FAILED') {
+          toast.error(formatLabel)
+          return
+        }
+        if (e.status === 403 || e.code === 'FORBIDDEN') {
+          toast.error('无权上传')
+          return
+        }
+        toast.error(chatErrorMessage(e.code, errorDict) ?? '上传失败，请重试')
+        return
+      }
+      toast.error('上传失败，请重试')
+    },
+    [errorDict, kind]
+  )
+
+  const pickEligibleFile = useCallback(
+    async (images: File[]) => {
+      for (const f of images) {
+        if (kind === 'emoticons') {
+          if (await isGifFile(f)) return f
+        } else if (await isStaticImageFile(f)) {
+          return f
+        }
+      }
+      return null
+    },
+    [kind]
+  )
+
+  /** 入库到相册/表情库；不发时间线气泡. */
+  const addMediaFromFile = useCallback(
+    async (file: File) => {
+      if (addingRef.current) return
+
+      const isEmoticon = kind === 'emoticons'
+      if (isEmoticon) {
+        if (!(await isGifFile(file))) {
+          toast.error('仅支持 GIF 动图')
+          return
+        }
+      } else if (!(await isStaticImageFile(file))) {
+        toast.error('相册仅支持 JPEG / PNG')
         return
       }
       if (!file.size) {
-        toast.error('请选择有效的 GIF')
+        toast.error(isEmoticon ? '请选择有效的 GIF' : '请选择有效的图片')
         return
       }
       if (file.size > MAX_MESSAGE_IMAGE_BYTES) {
@@ -184,100 +245,59 @@ export default function ConversationAlbumView({
       addingRef.current = true
       setAdding(true)
       try {
-        await uploadAndSendImages({
-          conversationId,
-          files: [file],
-          send: imageKeys => sendMessage.mutateAsync({ body: '', imageKeys })
-        })
-        toast.success('已发送')
+        const uploaded = await uploadLibraryImages(conversationId, [file])
+        if (!uploaded[0]?.objectKey) {
+          throw new Error('UPLOAD_EMPTY')
+        }
+        toast.success('已添加')
+        closeAddSheet()
         setBrokenIds({})
         await album.refetch()
       } catch (e) {
-        if (e instanceof Error && e.message === 'UPLOAD_EMPTY') {
-          toast.error('请选择有效的 GIF')
-          return
-        }
-        if (e instanceof ChatV1HttpError) {
-          if (e.status === 413) {
-            toast.error('单张不能超过 10MB')
-            return
-          }
-          if (e.status === 400 || e.code === 'VALIDATION_FAILED') {
-            toast.error('仅支持合法 GIF')
-            return
-          }
-          if (e.status === 403 || e.code === 'FORBIDDEN') {
-            toast.error('无权发送')
-            return
-          }
-          toast.error(chatErrorMessage(e.code, errorDict) ?? '发送失败，请重试')
-          return
-        }
-        toast.error('发送失败，请重试')
+        mapUploadError(e)
       } finally {
         addingRef.current = false
         setAdding(false)
         if (fileRef.current) fileRef.current.value = ''
       }
     },
-    [album, canAddGif, conversationId, errorDict, sendMessage]
+    [album, closeAddSheet, conversationId, kind, mapUploadError]
   )
 
-  const pickGifFromImages = useCallback(async (images: File[]) => {
-    for (const f of images) {
-      if (await isGifFile(f)) return f
-    }
-    return null
-  }, [])
-
-  const closeAddSheet = useCallback(() => {
-    setAddSheetOpen(false)
-    setAddSheetStep('menu')
-  }, [])
-
-  const pasteGifFromImages = useCallback(
+  const addMediaFromImages = useCallback(
     async (images: File[]) => {
+      if (addingRef.current) return false
       if (!images.length) {
         toast.error('剪贴板没有图片')
         return false
       }
-      const gif = await pickGifFromImages(images)
-      if (!gif) {
-        toast.error('表情新增仅支持 GIF')
+      const file = await pickEligibleFile(images)
+      if (!file) {
+        toast.error(kind === 'emoticons' ? '表情新增仅支持 GIF' : '相册新增仅支持 JPEG / PNG')
         return false
       }
-      closeAddSheet()
-      await addGifFromFile(gif)
+      await addMediaFromFile(file)
       return true
     },
-    [addGifFromFile, closeAddSheet, pickGifFromImages]
+    [addMediaFromFile, kind, pickEligibleFile]
   )
 
   useEffect(() => {
-    if (!enabled || !canAddGif) return
-    // Skip window paste while the capture field is focused — it handles paste itself
-    // (same clipboardData path as the message composer).
+    if (!enabled) return
     if (addSheetOpen && addSheetStep === 'paste') return
 
     const onPaste = (e: ClipboardEvent) => {
-      if (addingRef.current || sendMessage.isPending) return
+      if (addingRef.current) return
       const images = imageFilesFromClipboard(e.clipboardData?.items)
       if (!images.length) return
 
       e.preventDefault()
-      void pasteGifFromImages(images)
+      void addMediaFromImages(images)
     }
 
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
-  }, [
-    addSheetOpen,
-    addSheetStep,
-    canAddGif,
-    enabled,
-    pasteGifFromImages,
-    sendMessage.isPending
-  ])
+  }, [addSheetOpen, addSheetStep, addMediaFromImages, enabled])
 
   useEffect(() => {
     if (!addSheetOpen || addSheetStep !== 'paste') return
@@ -302,7 +322,7 @@ export default function ConversationAlbumView({
       // Desktop Chrome may allow read(); mobile usually needs a real paste gesture.
       const images = await imageFilesFromClipboardApi()
       if (images.length) {
-        await pasteGifFromImages(images)
+        await addMediaFromImages(images)
         return
       }
       setAddSheetStep('paste')
@@ -310,10 +330,10 @@ export default function ConversationAlbumView({
   }
 
   const onPasteCaptureField = (e: ReactClipboardEvent) => {
-    if (addingRef.current || sendMessage.isPending) return
+    if (addingRef.current) return
     const images = imageFilesFromClipboard(e.clipboardData?.items)
     e.preventDefault()
-    void pasteGifFromImages(images)
+    void addMediaFromImages(images)
   }
 
   const handleHideItem = async (item: ConversationAlbumItem) => {
@@ -326,9 +346,11 @@ export default function ConversationAlbumView({
 
     try {
       await hideAlbumItem.mutateAsync({
+        id: item.id,
+        source: item.source,
         messageId: item.messageId,
         segmentIndex: item.segmentIndex,
-        id: item.id
+        libraryItemId: item.libraryItemId
       })
       if (remaining <= 0) {
         setViewerIndex(null)
@@ -341,31 +363,31 @@ export default function ConversationAlbumView({
     }
   }
 
-  const handleSendEmoticon = async (item: ConversationAlbumItem) => {
-    if (!canSendEmoticon || sendMessage.isPending || adding || !item.assetKey) return
+  const handleSendMedia = async (item: ConversationAlbumItem) => {
+    if (sendMessage.isPending || adding || !item.assetKey) return
 
     try {
-      // Reuse conversation media key; skip message-images upload.
+      // Reuse conversation media key; skip message-images / library-images upload.
       await sendMessage.mutateAsync({ body: '', imageKeys: [item.assetKey] })
       setViewerIndex(null)
       onEmoticonSent?.()
     } catch (e) {
       const code = e instanceof ChatV1HttpError ? e.code : 'UNKNOWN'
       if (code === 'NOT_FOUND' || code === 'VALIDATION_FAILED') {
-        toast.error('表情不可用，请换一张')
+        toast.error(kind === 'emoticons' ? '表情不可用，请换一张' : '图片不可用，请换一张')
         return
       }
       toast.error(chatErrorMessage(code, errorDict))
     }
   }
 
-  const onPickGif = (files: FileList | null) => {
+  const onPickFile = (files: FileList | null) => {
     const file = files?.[0]
     if (!file) return
-    void addGifFromFile(file)
+    void addMediaFromFile(file)
   }
 
-  const addCell = canAddGif ? (
+  const addCell = (
     <Box
       role='button'
       tabIndex={adding ? -1 : 0}
@@ -413,7 +435,7 @@ export default function ConversationAlbumView({
         </>
       )}
     </Box>
-  ) : null
+  )
 
   if (album.isLoading) {
     return (
@@ -455,28 +477,16 @@ export default function ConversationAlbumView({
   }
 
   const isEmpty = months.length === 0 && !album.hasNextPage
-  if (isEmpty && !canAddGif) {
-    return (
-      <Typography
-        variant='body2'
-        sx={{ p: 3, textAlign: 'center', color: CHAT_C.textSecondary }}
-      >
-        {copy.empty}
-      </Typography>
-    )
-  }
 
   return (
     <>
-      {canAddGif ? (
-        <input
-          ref={fileRef}
-          type='file'
-          accept={GIF_ACCEPT}
-          className='hidden'
-          onChange={e => onPickGif(e.target.files)}
-        />
-      ) : null}
+      <input
+        ref={fileRef}
+        type='file'
+        accept={fileAccept}
+        className='hidden'
+        onChange={e => onPickFile(e.target.files)}
+      />
 
       <Box
         sx={{
@@ -488,7 +498,7 @@ export default function ConversationAlbumView({
           pb: 'max(20px, env(safe-area-inset-bottom))'
         }}
       >
-        {isEmpty && canAddGif ? (
+        {isEmpty ? (
           <Box
             sx={{
               display: 'grid',
@@ -618,132 +628,130 @@ export default function ConversationAlbumView({
         onHide={item => void handleHideItem(item)}
         sendLabel={sendLabel}
         sendBusy={sendMessage.isPending || adding}
-        onSend={canSendEmoticon ? item => void handleSendEmoticon(item) : undefined}
+        onSend={item => void handleSendMedia(item)}
       />
 
-      {canAddGif ? (
-        <Drawer
-          anchor='bottom'
-          open={addSheetOpen}
-          onClose={closeAddSheet}
-          slotProps={{
-            transition: {
-              timeout: { enter: CHAT_UI.motionMs, exit: CHAT_UI.motionMs }
-            },
-            paper: {
-              sx: {
-                ...portalSheetSx,
-                ...chatBottomDrawerChromeSx,
-                bgcolor: CHAT_C.actionMenuBg,
-                color: CHAT_C.actionMenuFg,
-                borderTop: `1px solid ${CHAT_C.actionMenuBorder}`
-              }
+      <Drawer
+        anchor='bottom'
+        open={addSheetOpen}
+        onClose={closeAddSheet}
+        slotProps={{
+          transition: {
+            timeout: { enter: CHAT_UI.motionMs, exit: CHAT_UI.motionMs }
+          },
+          paper: {
+            sx: {
+              ...portalSheetSx,
+              ...chatBottomDrawerChromeSx,
+              bgcolor: CHAT_C.actionMenuBg,
+              color: CHAT_C.actionMenuFg,
+              borderTop: `1px solid ${CHAT_C.actionMenuBorder}`
             }
-          }}
-        >
-          <Box sx={{ px: 1.5, pt: 1, pb: 1 }}>
-            {addSheetStep === 'paste' ? (
-              <>
-                <Typography
-                  sx={{
-                    px: 0.5,
-                    pt: 0.5,
-                    pb: 1,
-                    fontSize: 13,
-                    color: CHAT_C.textSecondary
-                  }}
-                >
-                  {pasteHintLabel}
-                </Typography>
-                <TextField
-                  fullWidth
-                  size='small'
-                  multiline
-                  minRows={2}
-                  maxRows={3}
-                  placeholder={pasteHintLabel}
-                  disabled={adding}
-                  value=''
-                  onChange={() => {}}
-                  onPaste={onPasteCaptureField}
-                  slotProps={{
-                    input: { inputRef: pasteInputRef }
-                  }}
-                  sx={{
-                    mb: 1,
-                    '& .MuiOutlinedInput-root': {
-                      bgcolor: CHAT_C.surfaceHover,
-                      color: CHAT_C.actionMenuFg,
-                      '& fieldset': { borderColor: CHAT_C.actionMenuBorder }
-                    }
-                  }}
-                />
-                <Divider sx={{ my: 0.5, borderColor: CHAT_C.actionMenuBorder }} />
-                <Button
-                  fullWidth
-                  color='inherit'
-                  onClick={closeAddSheet}
-                  sx={{
-                    minHeight: CHAT_UI.touchMin,
-                    color: CHAT_C.textSecondary,
-                    '&:hover': { bgcolor: CHAT_C.actionMenuHover }
-                  }}
-                >
-                  {cancelLabel}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  fullWidth
-                  color='inherit'
-                  startIcon={<PhotoOutlinedIcon />}
-                  onClick={handlePickFromAlbum}
-                  disabled={adding}
-                  sx={{
-                    justifyContent: 'flex-start',
-                    minHeight: CHAT_UI.touchMin,
-                    px: 1.5,
+          }
+        }}
+      >
+        <Box sx={{ px: 1.5, pt: 1, pb: 1 }}>
+          {addSheetStep === 'paste' ? (
+            <>
+              <Typography
+                sx={{
+                  px: 0.5,
+                  pt: 0.5,
+                  pb: 1,
+                  fontSize: 13,
+                  color: CHAT_C.textSecondary
+                }}
+              >
+                {resolvedPasteHint}
+              </Typography>
+              <TextField
+                fullWidth
+                size='small'
+                multiline
+                minRows={2}
+                maxRows={3}
+                placeholder={resolvedPasteHint}
+                disabled={adding}
+                value=''
+                onChange={() => {}}
+                onPaste={onPasteCaptureField}
+                slotProps={{
+                  input: { inputRef: pasteInputRef }
+                }}
+                sx={{
+                  mb: 1,
+                  '& .MuiOutlinedInput-root': {
+                    bgcolor: CHAT_C.surfaceHover,
                     color: CHAT_C.actionMenuFg,
-                    '&:hover': { bgcolor: CHAT_C.actionMenuHover }
-                  }}
-                >
-                  {pickFromAlbumLabel}
-                </Button>
-                <Button
-                  fullWidth
-                  color='inherit'
-                  startIcon={<ContentPasteOutlinedIcon />}
-                  onClick={handlePasteFromSheet}
-                  disabled={adding}
-                  sx={{
-                    justifyContent: 'flex-start',
-                    minHeight: CHAT_UI.touchMin,
-                    px: 1.5,
-                    color: CHAT_C.actionMenuFg,
-                    '&:hover': { bgcolor: CHAT_C.actionMenuHover }
-                  }}
-                >
-                  {pasteLabel}
-                </Button>
-                <Divider sx={{ my: 0.5, borderColor: CHAT_C.actionMenuBorder }} />
-                <Button
-                  fullWidth
-                  color='inherit'
-                  onClick={closeAddSheet}
-                  sx={{
-                    minHeight: CHAT_UI.touchMin,
-                    color: CHAT_C.textSecondary,
-                    '&:hover': { bgcolor: CHAT_C.actionMenuHover }
-                  }}
-                >
-                  {cancelLabel}
-                </Button>
-              </>
-            )}
-          </Box>
-        </Drawer>
-      ) : null}
+                    '& fieldset': { borderColor: CHAT_C.actionMenuBorder }
+                  }
+                }}
+              />
+              <Divider sx={{ my: 0.5, borderColor: CHAT_C.actionMenuBorder }} />
+              <Button
+                fullWidth
+                color='inherit'
+                onClick={closeAddSheet}
+                sx={{
+                  minHeight: CHAT_UI.touchMin,
+                  color: CHAT_C.textSecondary,
+                  '&:hover': { bgcolor: CHAT_C.actionMenuHover }
+                }}
+              >
+                {cancelLabel}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                fullWidth
+                color='inherit'
+                startIcon={<PhotoOutlinedIcon />}
+                onClick={handlePickFromAlbum}
+                disabled={adding}
+                sx={{
+                  justifyContent: 'flex-start',
+                  minHeight: CHAT_UI.touchMin,
+                  px: 1.5,
+                  color: CHAT_C.actionMenuFg,
+                  '&:hover': { bgcolor: CHAT_C.actionMenuHover }
+                }}
+              >
+                {pickFromAlbumLabel}
+              </Button>
+              <Button
+                fullWidth
+                color='inherit'
+                startIcon={<ContentPasteOutlinedIcon />}
+                onClick={handlePasteFromSheet}
+                disabled={adding}
+                sx={{
+                  justifyContent: 'flex-start',
+                  minHeight: CHAT_UI.touchMin,
+                  px: 1.5,
+                  color: CHAT_C.actionMenuFg,
+                  '&:hover': { bgcolor: CHAT_C.actionMenuHover }
+                }}
+              >
+                {pasteLabel}
+              </Button>
+              <Divider sx={{ my: 0.5, borderColor: CHAT_C.actionMenuBorder }} />
+              <Button
+                fullWidth
+                color='inherit'
+                onClick={closeAddSheet}
+                sx={{
+                  minHeight: CHAT_UI.touchMin,
+                  color: CHAT_C.textSecondary,
+                  '&:hover': { bgcolor: CHAT_C.actionMenuHover }
+                }}
+              >
+                {cancelLabel}
+              </Button>
+            </>
+          )}
+        </Box>
+      </Drawer>
     </>
   )
 }

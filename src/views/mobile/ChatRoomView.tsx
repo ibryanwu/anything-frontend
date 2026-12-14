@@ -239,6 +239,8 @@ export default function ChatRoomView({
     pasteEmoticonHint:
       dictionary.chat.markedFilter?.pasteEmoticonHint ??
       '长按此处粘贴 GIF，或按 Cmd/Ctrl+V',
+    pasteAlbumHint:
+      dictionary.chat.markedFilter?.pasteAlbumHint ?? '长按此处粘贴图片，或按 Cmd/Ctrl+V',
     cancelEmoticonAdd: dictionary.chat.markedFilter?.cancelEmoticonAdd ?? '取消',
     marks: {
       LIKE: '点赞',

@@ -10,8 +10,10 @@ import {
 } from './mock-data'
 import {
   DEFAULT_MARKED_MESSAGE_MARKS,
+  type ChatLibraryImageUpload,
   type ChatSession,
   type ChatV1Api,
+  type ConversationAlbumItem,
   type ConversationAlbumPage,
   type ConversationListItem,
   type ImportBatch,
@@ -69,8 +71,11 @@ let nextConvId = 100
 const commentsStore: Record<string, typeof MOCK_COMMENTS[string]> = structuredClone(MOCK_COMMENTS)
 const mockImageUrls: Record<string, string> = {}
 const mockImageMimes: Record<string, string> = {}
-/** Soft-hidden album/emoticon item ids (`{messageId}:{segmentIndex}`). */
+/** Soft-hidden album/emoticon item ids (`{messageId}:{segmentIndex}` or `library:{uuid}`). */
 const hiddenAlbumItemIds = new Set<string>()
+/** Library-only media (POST library-images); not timeline messages. */
+type MockLibraryItem = ConversationAlbumItem & { conversationId: string }
+const libraryItemsStore: MockLibraryItem[] = []
 const importBatchesStore: Record<string, ImportBatch> = {}
 const lastImportTextByConversation: Record<string, string> = {}
 
@@ -116,7 +121,7 @@ async function listMockConversationMedia(
     (a, b) => b.sentAt.localeCompare(a.sentAt) || Number(b.timelineSeq) - Number(a.timelineSeq)
   )
 
-  const allItems = allMessages.flatMap(m => {
+  const messageItems: ConversationAlbumItem[] = allMessages.flatMap(m => {
     const month = (m.sentAtLocal || m.sentAt).slice(0, 7)
 
     return (m.segments ?? []).flatMap((seg, segmentIndex) => {
@@ -130,8 +135,10 @@ async function listMockConversationMedia(
       return [
         {
           id,
+          source: 'message' as const,
           messageId: m.id,
           segmentIndex,
+          libraryItemId: null,
           assetKey: seg.raw ?? '',
           assetUrl: seg.assetUrl ?? null,
           mimeType,
@@ -143,6 +150,20 @@ async function listMockConversationMedia(
       ]
     })
   })
+
+  const libraryItems: ConversationAlbumItem[] = libraryItemsStore
+    .filter(item => {
+      if (item.conversationId !== params.conversationId) return false
+      if (hiddenAlbumItemIds.has(item.id)) return false
+      const gif =
+        item.mimeType === 'image/gif' || (item.assetKey ?? '').toLowerCase().endsWith('.gif')
+      return kind === 'album' ? !gif : gif
+    })
+    .map(({ conversationId: _cid, ...item }) => item)
+
+  const allItems = [...libraryItems, ...messageItems].sort((a, b) =>
+    b.sentAtUtc.localeCompare(a.sentAtUtc)
+  )
 
   const startIdx = params.cursor ? Math.max(0, allItems.findIndex(item => item.id === params.cursor) + 1) : 0
   const slice = allItems.slice(startIdx, startIdx + limit)
@@ -396,6 +417,14 @@ return {
     return { id, hidden: true as const }
   },
 
+  async hideAlbumLibraryItem(_conversationId, libraryItemId) {
+    await delay()
+    const id = `library:${libraryItemId}`
+    hiddenAlbumItemIds.add(id)
+
+    return { id, hidden: true as const }
+  },
+
   async getTimelineDays(conversationId) {
     await delay()
 
@@ -419,6 +448,41 @@ return {
       mockImageMimes[objectKey] = mimeType
 
       return { objectKey, assetUrl: url, mimeType }
+    })
+  },
+
+  async uploadLibraryImages(conversationId, files) {
+    await delay(150)
+    const now = new Date()
+    const sentAtUtc = now.toISOString()
+    const sentAtLocal = sentAtUtc.slice(0, 19)
+    const month = sentAtLocal.slice(0, 7)
+
+    return files.map((file, index): ChatLibraryImageUpload => {
+      const libraryItemId = `lib-${Date.now()}-${index}`
+      const id = `library:${libraryItemId}`
+      const objectKey = `mock-library/${conversationId}/${Date.now()}-${index}-${file.name}`
+      const url = URL.createObjectURL(file)
+      const mimeType = file.type || 'image/jpeg'
+      mockImageUrls[objectKey] = url
+      mockImageMimes[objectKey] = mimeType
+      libraryItemsStore.unshift({
+        conversationId,
+        id,
+        source: 'library',
+        messageId: null,
+        segmentIndex: null,
+        libraryItemId,
+        assetKey: objectKey,
+        assetUrl: url,
+        mimeType,
+        sentAtUtc,
+        sentAtLocal,
+        month,
+        participantId: 'mock-self'
+      })
+
+      return { objectKey, assetUrl: url, mimeType, libraryItemId, id }
     })
   },
 
