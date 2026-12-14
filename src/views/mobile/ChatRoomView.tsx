@@ -236,6 +236,9 @@ export default function ChatRoomView({
     pickEmoticonFromAlbum:
       dictionary.chat.markedFilter?.pickEmoticonFromAlbum ?? '从相册选择',
     pasteEmoticon: dictionary.chat.markedFilter?.pasteEmoticon ?? '粘贴',
+    pasteEmoticonHint:
+      dictionary.chat.markedFilter?.pasteEmoticonHint ??
+      '长按此处粘贴 GIF，或按 Cmd/Ctrl+V',
     cancelEmoticonAdd: dictionary.chat.markedFilter?.cancelEmoticonAdd ?? '取消',
     marks: {
       LIKE: '点赞',

@@ -1,11 +1,19 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent as ReactClipboardEvent
+} from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
 import Divider from '@mui/material/Divider'
 import Drawer from '@mui/material/Drawer'
+import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import AddOutlinedIcon from '@mui/icons-material/AddOutlined'
 import BrokenImageOutlinedIcon from '@mui/icons-material/BrokenImageOutlined'
@@ -47,6 +55,7 @@ type Props = {
   addLabel?: string
   pickFromAlbumLabel?: string
   pasteLabel?: string
+  pasteHintLabel?: string
   cancelLabel?: string
   errorDict?: Record<string, string>
   onNavigate?: (messageId: string) => void
@@ -83,6 +92,7 @@ export default function ConversationAlbumView({
   addLabel = '新增',
   pickFromAlbumLabel = '从相册选择',
   pasteLabel = '粘贴',
+  pasteHintLabel = '长按此处粘贴 GIF，或按 Cmd/Ctrl+V',
   cancelLabel = '取消',
   errorDict,
   onNavigate,
@@ -101,8 +111,10 @@ export default function ConversationAlbumView({
   const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({})
   const [adding, setAdding] = useState(false)
   const [addSheetOpen, setAddSheetOpen] = useState(false)
+  const [addSheetStep, setAddSheetStep] = useState<'menu' | 'paste'>('menu')
   const sentinelRef = useRef<HTMLDivElement | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)
+  const pasteInputRef = useRef<HTMLTextAreaElement | null>(null)
   const addingRef = useRef(false)
 
   const months = useMemo(
@@ -218,24 +230,34 @@ export default function ConversationAlbumView({
     return null
   }, [])
 
+  const closeAddSheet = useCallback(() => {
+    setAddSheetOpen(false)
+    setAddSheetStep('menu')
+  }, [])
+
   const pasteGifFromImages = useCallback(
     async (images: File[]) => {
       if (!images.length) {
         toast.error('剪贴板没有图片')
-        return
+        return false
       }
       const gif = await pickGifFromImages(images)
       if (!gif) {
         toast.error('表情新增仅支持 GIF')
-        return
+        return false
       }
+      closeAddSheet()
       await addGifFromFile(gif)
+      return true
     },
-    [addGifFromFile, pickGifFromImages]
+    [addGifFromFile, closeAddSheet, pickGifFromImages]
   )
 
   useEffect(() => {
     if (!enabled || !canAddGif) return
+    // Skip window paste while the capture field is focused — it handles paste itself
+    // (same clipboardData path as the message composer).
+    if (addSheetOpen && addSheetStep === 'paste') return
 
     const onPaste = (e: ClipboardEvent) => {
       if (addingRef.current || sendMessage.isPending) return
@@ -248,25 +270,50 @@ export default function ConversationAlbumView({
 
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
-  }, [canAddGif, enabled, pasteGifFromImages, sendMessage.isPending])
+  }, [
+    addSheetOpen,
+    addSheetStep,
+    canAddGif,
+    enabled,
+    pasteGifFromImages,
+    sendMessage.isPending
+  ])
+
+  useEffect(() => {
+    if (!addSheetOpen || addSheetStep !== 'paste') return
+    const t = window.setTimeout(() => pasteInputRef.current?.focus(), 80)
+    return () => window.clearTimeout(t)
+  }, [addSheetOpen, addSheetStep])
 
   const openAddSheet = () => {
     if (adding) return
+    setAddSheetStep('menu')
     setAddSheetOpen(true)
   }
 
   const handlePickFromAlbum = () => {
-    setAddSheetOpen(false)
+    closeAddSheet()
     // Let the sheet close before opening the native picker (iOS).
     window.setTimeout(() => fileRef.current?.click(), 180)
   }
 
   const handlePasteFromSheet = () => {
-    setAddSheetOpen(false)
     void (async () => {
+      // Desktop Chrome may allow read(); mobile usually needs a real paste gesture.
       const images = await imageFilesFromClipboardApi()
-      await pasteGifFromImages(images)
+      if (images.length) {
+        await pasteGifFromImages(images)
+        return
+      }
+      setAddSheetStep('paste')
     })()
+  }
+
+  const onPasteCaptureField = (e: ReactClipboardEvent) => {
+    if (addingRef.current || sendMessage.isPending) return
+    const images = imageFilesFromClipboard(e.clipboardData?.items)
+    e.preventDefault()
+    void pasteGifFromImages(images)
   }
 
   const handleHideItem = async (item: ConversationAlbumItem) => {
@@ -578,7 +625,7 @@ export default function ConversationAlbumView({
         <Drawer
           anchor='bottom'
           open={addSheetOpen}
-          onClose={() => setAddSheetOpen(false)}
+          onClose={closeAddSheet}
           slotProps={{
             transition: {
               timeout: { enter: CHAT_UI.motionMs, exit: CHAT_UI.motionMs }
@@ -595,51 +642,105 @@ export default function ConversationAlbumView({
           }}
         >
           <Box sx={{ px: 1.5, pt: 1, pb: 1 }}>
-            <Button
-              fullWidth
-              color='inherit'
-              startIcon={<PhotoOutlinedIcon />}
-              onClick={handlePickFromAlbum}
-              disabled={adding}
-              sx={{
-                justifyContent: 'flex-start',
-                minHeight: CHAT_UI.touchMin,
-                px: 1.5,
-                color: CHAT_C.actionMenuFg,
-                '&:hover': { bgcolor: CHAT_C.actionMenuHover }
-              }}
-            >
-              {pickFromAlbumLabel}
-            </Button>
-            <Button
-              fullWidth
-              color='inherit'
-              startIcon={<ContentPasteOutlinedIcon />}
-              onClick={handlePasteFromSheet}
-              disabled={adding}
-              sx={{
-                justifyContent: 'flex-start',
-                minHeight: CHAT_UI.touchMin,
-                px: 1.5,
-                color: CHAT_C.actionMenuFg,
-                '&:hover': { bgcolor: CHAT_C.actionMenuHover }
-              }}
-            >
-              {pasteLabel}
-            </Button>
-            <Divider sx={{ my: 0.5, borderColor: CHAT_C.actionMenuBorder }} />
-            <Button
-              fullWidth
-              color='inherit'
-              onClick={() => setAddSheetOpen(false)}
-              sx={{
-                minHeight: CHAT_UI.touchMin,
-                color: CHAT_C.textSecondary,
-                '&:hover': { bgcolor: CHAT_C.actionMenuHover }
-              }}
-            >
-              {cancelLabel}
-            </Button>
+            {addSheetStep === 'paste' ? (
+              <>
+                <Typography
+                  sx={{
+                    px: 0.5,
+                    pt: 0.5,
+                    pb: 1,
+                    fontSize: 13,
+                    color: CHAT_C.textSecondary
+                  }}
+                >
+                  {pasteHintLabel}
+                </Typography>
+                <TextField
+                  fullWidth
+                  size='small'
+                  multiline
+                  minRows={2}
+                  maxRows={3}
+                  placeholder={pasteHintLabel}
+                  disabled={adding}
+                  value=''
+                  onChange={() => {}}
+                  onPaste={onPasteCaptureField}
+                  slotProps={{
+                    input: { inputRef: pasteInputRef }
+                  }}
+                  sx={{
+                    mb: 1,
+                    '& .MuiOutlinedInput-root': {
+                      bgcolor: CHAT_C.surfaceHover,
+                      color: CHAT_C.actionMenuFg,
+                      '& fieldset': { borderColor: CHAT_C.actionMenuBorder }
+                    }
+                  }}
+                />
+                <Divider sx={{ my: 0.5, borderColor: CHAT_C.actionMenuBorder }} />
+                <Button
+                  fullWidth
+                  color='inherit'
+                  onClick={closeAddSheet}
+                  sx={{
+                    minHeight: CHAT_UI.touchMin,
+                    color: CHAT_C.textSecondary,
+                    '&:hover': { bgcolor: CHAT_C.actionMenuHover }
+                  }}
+                >
+                  {cancelLabel}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  fullWidth
+                  color='inherit'
+                  startIcon={<PhotoOutlinedIcon />}
+                  onClick={handlePickFromAlbum}
+                  disabled={adding}
+                  sx={{
+                    justifyContent: 'flex-start',
+                    minHeight: CHAT_UI.touchMin,
+                    px: 1.5,
+                    color: CHAT_C.actionMenuFg,
+                    '&:hover': { bgcolor: CHAT_C.actionMenuHover }
+                  }}
+                >
+                  {pickFromAlbumLabel}
+                </Button>
+                <Button
+                  fullWidth
+                  color='inherit'
+                  startIcon={<ContentPasteOutlinedIcon />}
+                  onClick={handlePasteFromSheet}
+                  disabled={adding}
+                  sx={{
+                    justifyContent: 'flex-start',
+                    minHeight: CHAT_UI.touchMin,
+                    px: 1.5,
+                    color: CHAT_C.actionMenuFg,
+                    '&:hover': { bgcolor: CHAT_C.actionMenuHover }
+                  }}
+                >
+                  {pasteLabel}
+                </Button>
+                <Divider sx={{ my: 0.5, borderColor: CHAT_C.actionMenuBorder }} />
+                <Button
+                  fullWidth
+                  color='inherit'
+                  onClick={closeAddSheet}
+                  sx={{
+                    minHeight: CHAT_UI.touchMin,
+                    color: CHAT_C.textSecondary,
+                    '&:hover': { bgcolor: CHAT_C.actionMenuHover }
+                  }}
+                >
+                  {cancelLabel}
+                </Button>
+              </>
+            )}
           </Box>
         </Drawer>
       ) : null}
