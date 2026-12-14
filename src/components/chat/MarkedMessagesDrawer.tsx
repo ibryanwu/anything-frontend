@@ -60,6 +60,9 @@ export type MarkedMessagesDrawerLabels = {
   hideAlbumItemConfirm?: string
   sendEmoticon?: string
   addEmoticon?: string
+  pickEmoticonFromAlbum?: string
+  pasteEmoticon?: string
+  cancelEmoticonAdd?: string
   marks: Partial<Record<MarkFilterCode, string>>
 }
 
@@ -286,6 +289,9 @@ export default function MarkedMessagesDrawer({
             }
             sendLabel={labels.sendEmoticon ?? '发送'}
             addLabel={labels.addEmoticon ?? '新增'}
+            pickFromAlbumLabel={labels.pickEmoticonFromAlbum ?? '从相册选择'}
+            pasteLabel={labels.pasteEmoticon ?? '粘贴'}
+            cancelLabel={labels.cancelEmoticonAdd ?? '取消'}
             errorDict={errorDict}
             onNavigate={messageId => {
               onClose()

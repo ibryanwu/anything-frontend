@@ -69,6 +69,9 @@
       "hideAlbumItemConfirm": "仅从相册/表情移除，聊天记录仍保留。确定删除？",
       "sendEmoticon": "发送",
       "addEmoticon": "新增",
+      "pickEmoticonFromAlbum": "从相册选择",
+      "pasteEmoticon": "粘贴",
+      "cancelEmoticonAdd": "取消",
       "marks": {
         "LIKE": "点赞",
         "FAVORITE": "收藏",

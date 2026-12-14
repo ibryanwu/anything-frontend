@@ -233,6 +233,10 @@ export default function ChatRoomView({
       '仅从相册/表情移除，聊天记录仍保留。确定删除？',
     sendEmoticon: dictionary.chat.markedFilter?.sendEmoticon ?? '发送',
     addEmoticon: dictionary.chat.markedFilter?.addEmoticon ?? '新增',
+    pickEmoticonFromAlbum:
+      dictionary.chat.markedFilter?.pickEmoticonFromAlbum ?? '从相册选择',
+    pasteEmoticon: dictionary.chat.markedFilter?.pasteEmoticon ?? '粘贴',
+    cancelEmoticonAdd: dictionary.chat.markedFilter?.cancelEmoticonAdd ?? '取消',
     marks: {
       LIKE: '点赞',
       FAVORITE: '收藏',

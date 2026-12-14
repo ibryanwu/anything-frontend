@@ -43,6 +43,25 @@ export function imageFilesFromClipboard(items: DataTransferItemList | undefined)
   return out
 }
 
+/** Async Clipboard API (button paste). Returns [] on deny / unsupported. */
+export async function imageFilesFromClipboardApi(): Promise<File[]> {
+  if (typeof navigator === 'undefined' || !navigator.clipboard?.read) return []
+  try {
+    const items = await navigator.clipboard.read()
+    const out: File[] = []
+    for (const item of items) {
+      const type = item.types.find(t => t.startsWith('image/'))
+      if (!type) continue
+      const blob = await item.getType(type)
+      const ext = type === 'image/gif' ? 'gif' : (type.split('/')[1] || 'bin')
+      out.push(new File([blob], `clipboard.${ext}`, { type }))
+    }
+    return out
+  } catch {
+    return []
+  }
+}
+
 /**
  * Same path as composer photo send: message-images → caller sends with objectKeys.
  * Emoticon「新增」and dialog both use uploadMessageImages; send stays in the mutation hook.
