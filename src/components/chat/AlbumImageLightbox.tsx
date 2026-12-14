@@ -10,6 +10,7 @@ import BrokenImageOutlinedIcon from '@mui/icons-material/BrokenImageOutlined'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import CloseIcon from '@mui/icons-material/Close'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import RefreshIcon from '@mui/icons-material/Refresh'
 
 import type { ConversationAlbumItem } from '@/services/chat'
@@ -21,6 +22,16 @@ type Props = {
   onClose: () => void
   onRefresh: () => void
   onNavigateToMessage?: (messageId: string) => void
+  loadFailedLabel?: string
+  /** OWNER only: show hide/delete control in lightbox. */
+  canHide?: boolean
+  hideLabel?: string
+  hideBusy?: boolean
+  onHide?: (item: ConversationAlbumItem) => void
+  /** Emoticons: send existing GIF to the conversation (no re-upload). */
+  sendLabel?: string
+  sendBusy?: boolean
+  onSend?: (item: ConversationAlbumItem) => void
 }
 
 function formatSentAtLocal(sentAtLocal: string): string {
@@ -35,7 +46,15 @@ export default function AlbumImageLightbox({
   onChangeIndex,
   onClose,
   onRefresh,
-  onNavigateToMessage
+  onNavigateToMessage,
+  loadFailedLabel = '图片加载失败',
+  canHide = false,
+  hideLabel = '删除',
+  hideBusy = false,
+  onHide,
+  sendLabel = '发送',
+  sendBusy = false,
+  onSend
 }: Props) {
   const open = index !== null && index >= 0 && index < items.length
   const current = open ? items[index] : null
@@ -136,9 +155,21 @@ export default function AlbumImageLightbox({
         <Typography variant='caption' sx={{ color: 'rgba(255,255,255,0.8)', fontSize: 13 }}>
           {open ? `${index + 1} / ${items.length}` : ''}
         </Typography>
-        <IconButton aria-label='关闭' onClick={onClose} sx={{ color: '#fff' }}>
-          <CloseIcon />
-        </IconButton>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          {canHide && current && onHide ? (
+            <IconButton
+              aria-label={hideLabel}
+              disabled={hideBusy}
+              onClick={() => onHide(current)}
+              sx={{ color: '#fff' }}
+            >
+              <DeleteOutlineIcon />
+            </IconButton>
+          ) : null}
+          <IconButton aria-label='关闭' onClick={onClose} sx={{ color: '#fff' }}>
+            <CloseIcon />
+          </IconButton>
+        </Box>
       </Box>
 
       {/* Main image area */}
@@ -185,7 +216,7 @@ export default function AlbumImageLightbox({
               }}
             >
               <BrokenImageOutlinedIcon sx={{ fontSize: 44 }} />
-              <Typography variant='body2'>图片加载失败</Typography>
+              <Typography variant='body2'>{loadFailedLabel}</Typography>
               <Button
                 size='small'
                 variant='outlined'
@@ -255,27 +286,52 @@ export default function AlbumImageLightbox({
         <Typography variant='caption' sx={{ color: 'rgba(255,255,255,0.72)', fontSize: 12 }}>
           {current ? formatSentAtLocal(current.sentAtLocal) : ''}
         </Typography>
-        {current && onNavigateToMessage ? (
-          <Button
-            size='small'
-            onClick={() => {
-              const msgId = current.messageId
-              onClose()
-              onNavigateToMessage(msgId)
-            }}
-            sx={{
-              color: '#fff',
-              fontSize: 12,
-              textTransform: 'none',
-              bgcolor: 'rgba(255,255,255,0.14)',
-              borderRadius: '14px',
-              px: 1.5,
-              '&:hover': { bgcolor: 'rgba(255,255,255,0.24)' }
-            }}
-          >
-            查看原消息
-          </Button>
-        ) : null}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          {current && onNavigateToMessage ? (
+            <Button
+              size='small'
+              onClick={() => {
+                const msgId = current.messageId
+                onClose()
+                onNavigateToMessage(msgId)
+              }}
+              sx={{
+                color: '#fff',
+                fontSize: 12,
+                textTransform: 'none',
+                bgcolor: 'rgba(255,255,255,0.14)',
+                borderRadius: '14px',
+                px: 1.5,
+                '&:hover': { bgcolor: 'rgba(255,255,255,0.24)' }
+              }}
+            >
+              查看原消息
+            </Button>
+          ) : null}
+          {current && onSend ? (
+            <Button
+              size='small'
+              disabled={sendBusy || !current.assetKey}
+              onClick={() => onSend(current)}
+              sx={{
+                color: '#111',
+                fontSize: 12,
+                fontWeight: 600,
+                textTransform: 'none',
+                bgcolor: '#fff',
+                borderRadius: '14px',
+                px: 1.75,
+                '&:hover': { bgcolor: 'rgba(255,255,255,0.88)' },
+                '&.Mui-disabled': {
+                  color: 'rgba(0,0,0,0.38)',
+                  bgcolor: 'rgba(255,255,255,0.55)'
+                }
+              }}
+            >
+              {sendBusy ? '发送中…' : sendLabel}
+            </Button>
+          ) : null}
+        </Box>
       </Box>
     </Dialog>
   )

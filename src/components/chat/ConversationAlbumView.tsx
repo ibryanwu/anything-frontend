@@ -1,28 +1,92 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
 import Typography from '@mui/material/Typography'
+import AddOutlinedIcon from '@mui/icons-material/AddOutlined'
 import BrokenImageOutlinedIcon from '@mui/icons-material/BrokenImageOutlined'
+import { toast } from 'react-toastify'
 
 import AlbumImageLightbox from '@/components/chat/AlbumImageLightbox'
 import { CHAT_C } from '@/components/chat/chat-color-vars'
-import { useConversationAlbum } from '@/hooks/chat/use-chat-queries'
+import {
+  useConversationAlbum,
+  useHideAlbumItem,
+  useSendLiveMessage,
+  type ConversationMediaKind
+} from '@/hooks/chat/use-chat-queries'
 import { formatAlbumMonthLabel, mergeAlbumPages } from '@/lib/chat/album-months'
+import { chatErrorMessage } from '@/lib/chat/error-messages'
+import {
+  imageFilesFromClipboard,
+  isGifFile,
+  MAX_MESSAGE_IMAGE_BYTES,
+  uploadAndSendImages
+} from '@/lib/chat/message-image-send'
+import { ChatV1HttpError } from '@/services/chat'
+import type { ConversationAlbumItem } from '@/services/chat'
 
 type Props = {
   conversationId: string
   enabled: boolean
+  /** album → GET .../album；emoticons → GET .../emoticons（cursor 各自独立） */
+  kind?: ConversationMediaKind
+  canHide?: boolean
+  hideLabel?: string
+  hideConfirm?: string
+  sendLabel?: string
+  addLabel?: string
+  errorDict?: Record<string, string>
   onNavigate?: (messageId: string) => void
+  /** After emoticon GIF is sent to the conversation (close drawer / return to timeline). */
+  onEmoticonSent?: () => void
 }
 
-export default function ConversationAlbumView({ conversationId, enabled, onNavigate }: Props) {
-  const album = useConversationAlbum(conversationId, { enabled, limit: 30 })
+const COPY: Record<
+  ConversationMediaKind,
+  { empty: string; loadError: string; loadFailed: string }
+> = {
+  album: {
+    empty: '暂无图片',
+    loadError: '相册加载失败',
+    loadFailed: '图片加载失败'
+  },
+  emoticons: {
+    empty: '暂无表情',
+    loadError: '表情加载失败',
+    loadFailed: '表情加载失败'
+  }
+}
+
+const GIF_ACCEPT = 'image/gif,.gif'
+
+export default function ConversationAlbumView({
+  conversationId,
+  enabled,
+  kind = 'album',
+  canHide = false,
+  hideLabel = '删除',
+  hideConfirm = '仅从相册/表情移除，聊天记录仍保留。确定删除？',
+  sendLabel = '发送',
+  addLabel = '新增',
+  errorDict,
+  onNavigate,
+  onEmoticonSent
+}: Props) {
+  const copy = COPY[kind]
+  const canSendEmoticon = kind === 'emoticons'
+  const canAddGif = kind === 'emoticons'
+  const album = useConversationAlbum(conversationId, { enabled, limit: 30, kind })
+  const hideAlbumItem = useHideAlbumItem(conversationId)
+  const sendMessage = useSendLiveMessage(conversationId)
   const [viewerIndex, setViewerIndex] = useState<number | null>(null)
   const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({})
+  const [adding, setAdding] = useState(false)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
+  const fileRef = useRef<HTMLInputElement | null>(null)
+  const addingRef = useRef(false)
 
   const months = useMemo(
     () => mergeAlbumPages(album.data?.pages ?? []),
@@ -71,6 +135,195 @@ export default function ConversationAlbumView({ conversationId, enabled, onNavig
     void album.refetch()
   }
 
+  const addGifFromFile = useCallback(
+    async (file: File) => {
+      if (!canAddGif || addingRef.current || sendMessage.isPending) return
+
+      if (!(await isGifFile(file))) {
+        toast.error('仅支持 GIF 动图')
+        return
+      }
+      if (!file.size) {
+        toast.error('请选择有效的 GIF')
+        return
+      }
+      if (file.size > MAX_MESSAGE_IMAGE_BYTES) {
+        toast.error('单张不能超过 10MB')
+        return
+      }
+
+      addingRef.current = true
+      setAdding(true)
+      try {
+        await uploadAndSendImages({
+          conversationId,
+          files: [file],
+          send: imageKeys => sendMessage.mutateAsync({ body: '', imageKeys })
+        })
+        toast.success('已发送')
+        setBrokenIds({})
+        await album.refetch()
+      } catch (e) {
+        if (e instanceof Error && e.message === 'UPLOAD_EMPTY') {
+          toast.error('请选择有效的 GIF')
+          return
+        }
+        if (e instanceof ChatV1HttpError) {
+          if (e.status === 413) {
+            toast.error('单张不能超过 10MB')
+            return
+          }
+          if (e.status === 400 || e.code === 'VALIDATION_FAILED') {
+            toast.error('仅支持合法 GIF')
+            return
+          }
+          if (e.status === 403 || e.code === 'FORBIDDEN') {
+            toast.error('无权发送')
+            return
+          }
+          toast.error(chatErrorMessage(e.code, errorDict) ?? '发送失败，请重试')
+          return
+        }
+        toast.error('发送失败，请重试')
+      } finally {
+        addingRef.current = false
+        setAdding(false)
+        if (fileRef.current) fileRef.current.value = ''
+      }
+    },
+    [album, canAddGif, conversationId, errorDict, sendMessage]
+  )
+
+  useEffect(() => {
+    if (!enabled || !canAddGif) return
+
+    const onPaste = (e: ClipboardEvent) => {
+      if (addingRef.current || sendMessage.isPending) return
+      const images = imageFilesFromClipboard(e.clipboardData?.items)
+      if (!images.length) return
+
+      e.preventDefault()
+      void (async () => {
+        const gif = await (async () => {
+          for (const f of images) {
+            if (await isGifFile(f)) return f
+          }
+          return null
+        })()
+        if (!gif) {
+          toast.error('表情新增仅支持 GIF')
+          return
+        }
+        await addGifFromFile(gif)
+      })()
+    }
+
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [addGifFromFile, canAddGif, enabled, sendMessage.isPending])
+
+  const handleHideItem = async (item: ConversationAlbumItem) => {
+    if (!canHide || hideAlbumItem.isPending) return
+    if (typeof window !== 'undefined' && !window.confirm(hideConfirm)) return
+
+    const idx = viewerIndex
+    const wasLast = idx !== null && idx >= flatItems.length - 1
+    const remaining = flatItems.length - 1
+
+    try {
+      await hideAlbumItem.mutateAsync({
+        messageId: item.messageId,
+        segmentIndex: item.segmentIndex,
+        id: item.id
+      })
+      if (remaining <= 0) {
+        setViewerIndex(null)
+      } else if (wasLast && idx !== null) {
+        setViewerIndex(idx - 1)
+      }
+    } catch (e) {
+      const code = e instanceof ChatV1HttpError ? e.code : 'UNKNOWN'
+      toast.error(chatErrorMessage(code, errorDict))
+    }
+  }
+
+  const handleSendEmoticon = async (item: ConversationAlbumItem) => {
+    if (!canSendEmoticon || sendMessage.isPending || adding || !item.assetKey) return
+
+    try {
+      // Reuse conversation media key; skip message-images upload.
+      await sendMessage.mutateAsync({ body: '', imageKeys: [item.assetKey] })
+      setViewerIndex(null)
+      onEmoticonSent?.()
+    } catch (e) {
+      const code = e instanceof ChatV1HttpError ? e.code : 'UNKNOWN'
+      if (code === 'NOT_FOUND' || code === 'VALIDATION_FAILED') {
+        toast.error('表情不可用，请换一张')
+        return
+      }
+      toast.error(chatErrorMessage(code, errorDict))
+    }
+  }
+
+  const onPickGif = (files: FileList | null) => {
+    const file = files?.[0]
+    if (!file) return
+    void addGifFromFile(file)
+  }
+
+  const addCell = canAddGif ? (
+    <Box
+      role='button'
+      tabIndex={adding ? -1 : 0}
+      aria-label={addLabel}
+      aria-busy={adding}
+      onClick={() => {
+        if (adding) return
+        fileRef.current?.click()
+      }}
+      onKeyDown={e => {
+        if (adding) return
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          fileRef.current?.click()
+        }
+      }}
+      sx={{
+        position: 'relative',
+        aspectRatio: '1 / 1',
+        borderRadius: '6px',
+        overflow: 'hidden',
+        bgcolor: CHAT_C.surfaceHover,
+        border: `1px dashed ${CHAT_C.border}`,
+        cursor: adding ? 'default' : 'pointer',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 0.5,
+        color: CHAT_C.textSecondary,
+        opacity: adding ? 0.85 : 1,
+        '&:hover': adding
+          ? undefined
+          : {
+              borderColor: CHAT_C.primary,
+              color: CHAT_C.primaryText
+            }
+      }}
+    >
+      {adding ? (
+        <CircularProgress size={22} sx={{ color: CHAT_C.primary }} />
+      ) : (
+        <>
+          <AddOutlinedIcon sx={{ fontSize: 26 }} />
+          <Typography sx={{ fontSize: 12, fontWeight: 600, lineHeight: 1.2 }}>
+            {addLabel}
+          </Typography>
+        </>
+      )}
+    </Box>
+  ) : null
+
   if (album.isLoading) {
     return (
       <Box
@@ -101,7 +354,7 @@ export default function ConversationAlbumView({ conversationId, enabled, onNavig
         }}
       >
         <Typography variant='body2' sx={{ color: CHAT_C.textSecondary }}>
-          相册加载失败
+          {copy.loadError}
         </Typography>
         <Button size='small' variant='outlined' onClick={handleRefresh}>
           重试
@@ -110,19 +363,30 @@ export default function ConversationAlbumView({ conversationId, enabled, onNavig
     )
   }
 
-  if (months.length === 0 && !album.hasNextPage) {
+  const isEmpty = months.length === 0 && !album.hasNextPage
+  if (isEmpty && !canAddGif) {
     return (
       <Typography
         variant='body2'
         sx={{ p: 3, textAlign: 'center', color: CHAT_C.textSecondary }}
       >
-        暂无图片
+        {copy.empty}
       </Typography>
     )
   }
 
   return (
     <>
+      {canAddGif ? (
+        <input
+          ref={fileRef}
+          type='file'
+          accept={GIF_ACCEPT}
+          className='hidden'
+          onChange={e => onPickGif(e.target.files)}
+        />
+      ) : null}
+
       <Box
         sx={{
           flex: 1,
@@ -133,7 +397,19 @@ export default function ConversationAlbumView({ conversationId, enabled, onNavig
           pb: 'max(20px, env(safe-area-inset-bottom))'
         }}
       >
-        {months.map(group => (
+        {isEmpty && canAddGif ? (
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+              gap: '4px'
+            }}
+          >
+            {addCell}
+          </Box>
+        ) : null}
+
+        {months.map((group, groupIndex) => (
           <Box key={group.month} sx={{ mb: 2.5 }}>
             <Typography
               variant='subtitle2'
@@ -153,6 +429,7 @@ export default function ConversationAlbumView({ conversationId, enabled, onNavig
                 gap: '4px'
               }}
             >
+              {groupIndex === 0 ? addCell : null}
               {group.items.map(item => {
                 const broken = !item.assetUrl || Boolean(brokenIds[item.id])
 
@@ -243,6 +520,14 @@ export default function ConversationAlbumView({ conversationId, enabled, onNavig
         onClose={() => setViewerIndex(null)}
         onRefresh={handleRefresh}
         onNavigateToMessage={onNavigate}
+        loadFailedLabel={copy.loadFailed}
+        canHide={canHide}
+        hideLabel={hideLabel}
+        hideBusy={hideAlbumItem.isPending}
+        onHide={item => void handleHideItem(item)}
+        sendLabel={sendLabel}
+        sendBusy={sendMessage.isPending || adding}
+        onSend={canSendEmoticon ? item => void handleSendEmoticon(item) : undefined}
       />
     </>
   )

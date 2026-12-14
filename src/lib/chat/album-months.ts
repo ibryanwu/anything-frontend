@@ -61,3 +61,19 @@ export function removeMessageFromAlbumPages(
       .filter(group => group.items.length > 0)
   }))
 }
+
+/** Remove a single album/emoticon item by stable `{messageId}:{segmentIndex}` id. */
+export function removeAlbumItemFromPages(
+  pages: ConversationAlbumPage[],
+  itemId: string
+): ConversationAlbumPage[] {
+  return pages.map(page => ({
+    ...page,
+    months: page.months
+      .map(group => ({
+        ...group,
+        items: group.items.filter(item => item.id !== itemId)
+      }))
+      .filter(group => group.items.length > 0)
+  }))
+}

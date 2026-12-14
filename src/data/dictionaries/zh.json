@@ -64,6 +64,11 @@
       "close": "关闭",
       "empty": "暂无标记消息",
       "album": "相册",
+      "emoticons": "表情",
+      "hideAlbumItem": "删除",
+      "hideAlbumItemConfirm": "仅从相册/表情移除，聊天记录仍保留。确定删除？",
+      "sendEmoticon": "发送",
+      "addEmoticon": "新增",
       "marks": {
         "LIKE": "点赞",
         "FAVORITE": "收藏",

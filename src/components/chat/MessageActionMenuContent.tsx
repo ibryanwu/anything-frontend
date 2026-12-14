@@ -53,7 +53,7 @@ type Props = {
   onLocate?: () => void
   onCopy: () => void
   onHide?: () => void
-  onImageClick?: (src: string) => void
+  onImageClick?: (src: string, index: number) => void
 }
 
 function QuickAction({
@@ -167,7 +167,7 @@ export default function MessageActionMenuContent({
                 src={src}
                 alt=''
                 draggable={false}
-                onClick={() => onImageClick?.(src)}
+                onClick={() => onImageClick?.(src, index)}
                 style={{
                   maxHeight: 160,
                   maxWidth: '100%',

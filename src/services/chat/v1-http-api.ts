@@ -206,6 +206,33 @@ return Array.isArray(data) ? data : data.items
     }
   },
 
+  async listConversationEmoticons(params) {
+    const { conversationId, limit, cursor, displayTimezone } = params
+    const data = await chatV1Get<ConversationAlbumPage>(
+      `/conversations/${conversationId}/emoticons`,
+      {
+        params: {
+          ...(limit != null ? { limit } : {}),
+          ...(cursor ? { cursor } : {}),
+          ...(displayTimezone ? { displayTimezone } : {})
+        }
+      }
+    )
+
+    return {
+      displayTimezone: data.displayTimezone,
+      hasMore: Boolean(data.hasMore),
+      nextCursor: data.nextCursor ?? null,
+      months: Array.isArray(data.months) ? data.months : []
+    }
+  },
+
+  async hideAlbumItem(conversationId, messageId, segmentIndex) {
+    return chatV1Delete<{ id: string; hidden: true }>(
+      `/conversations/${conversationId}/album/items/${messageId}/${segmentIndex}`
+    )
+  },
+
   async getTimelineDays(conversationId, displayTimezone) {
     const data = await chatV1Get<TimelineDay[] | { items: TimelineDay[] }>(
       `/conversations/${conversationId}/timeline-days`,

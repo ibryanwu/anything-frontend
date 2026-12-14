@@ -570,6 +570,17 @@ export type ChatV1Api = {
   listPinnedMessages: (conversationId: string, displayTimezone?: string) => Promise<TimelineMessage[]>
   listMarkedMessages: (params: ListMarkedMessagesParams) => Promise<TimelineMessagesPage>
   listConversationAlbum: (params: ListConversationAlbumParams) => Promise<ConversationAlbumPage>
+  /** GIF-only gallery; response shape matches album. Cursor must not be mixed with album. */
+  listConversationEmoticons: (params: ListConversationAlbumParams) => Promise<ConversationAlbumPage>
+  /**
+   * Hide one image/GIF from album + emoticons lists only (OWNER).
+   * Timeline bubble image remains visible. Idempotent.
+   */
+  hideAlbumItem: (
+    conversationId: string,
+    messageId: string,
+    segmentIndex: number
+  ) => Promise<{ id: string; hidden: true }>
   getTimelineDays: (conversationId: string, displayTimezone?: string) => Promise<TimelineDay[]>
   sendLiveMessage: (input: SendLiveMessageInput) => Promise<TimelineMessage>
   uploadMessageImage: (conversationId: string, file: File) => Promise<ChatMessageImageUpload>

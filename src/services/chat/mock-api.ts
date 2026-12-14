@@ -12,8 +12,10 @@ import {
   DEFAULT_MARKED_MESSAGE_MARKS,
   type ChatSession,
   type ChatV1Api,
+  type ConversationAlbumPage,
   type ConversationListItem,
   type ImportBatch,
+  type ListConversationAlbumParams,
   type ListMarkedMessagesParams,
   type ListTimelineMessagesParams,
   type MessageAction,
@@ -67,6 +69,8 @@ let nextConvId = 100
 const commentsStore: Record<string, typeof MOCK_COMMENTS[string]> = structuredClone(MOCK_COMMENTS)
 const mockImageUrls: Record<string, string> = {}
 const mockImageMimes: Record<string, string> = {}
+/** Soft-hidden album/emoticon item ids (`{messageId}:{segmentIndex}`). */
+const hiddenAlbumItemIds = new Set<string>()
 const importBatchesStore: Record<string, ImportBatch> = {}
 const lastImportTextByConversation: Record<string, string> = {}
 
@@ -92,6 +96,75 @@ return items.filter(m => {
     
 return true
   })
+}
+
+function isGifImageSegment(seg: { type: string; raw?: string; mimeType?: string }): boolean {
+  if (seg.type !== 'image') return false
+  if (seg.mimeType === 'image/gif') return true
+
+  return (seg.raw ?? '').toLowerCase().endsWith('.gif')
+}
+
+async function listMockConversationMedia(
+  params: ListConversationAlbumParams,
+  kind: 'album' | 'emoticons'
+): Promise<ConversationAlbumPage> {
+  await delay()
+  const displayTimezone = params.displayTimezone || 'Asia/Shanghai'
+  const limit = Math.min(Math.max(params.limit ?? 30, 1), 100)
+  const allMessages = [...(messagesStore[params.conversationId] ?? [])].sort(
+    (a, b) => b.sentAt.localeCompare(a.sentAt) || Number(b.timelineSeq) - Number(a.timelineSeq)
+  )
+
+  const allItems = allMessages.flatMap(m => {
+    const month = (m.sentAtLocal || m.sentAt).slice(0, 7)
+
+    return (m.segments ?? []).flatMap((seg, segmentIndex) => {
+      if (seg.type !== 'image') return []
+      const gif = isGifImageSegment(seg)
+      if (kind === 'album' ? gif : !gif) return []
+      const id = `${m.id}:${segmentIndex}`
+      if (hiddenAlbumItemIds.has(id)) return []
+      const mimeType = 'mimeType' in seg ? seg.mimeType : undefined
+
+      return [
+        {
+          id,
+          messageId: m.id,
+          segmentIndex,
+          assetKey: seg.raw ?? '',
+          assetUrl: seg.assetUrl ?? null,
+          mimeType,
+          sentAtUtc: m.sentAt,
+          sentAtLocal: m.sentAtLocal || m.sentAt,
+          month,
+          participantId: m.sender?.participantId ?? null
+        }
+      ]
+    })
+  })
+
+  const startIdx = params.cursor ? Math.max(0, allItems.findIndex(item => item.id === params.cursor) + 1) : 0
+  const slice = allItems.slice(startIdx, startIdx + limit)
+  const hasMore = startIdx + slice.length < allItems.length
+  const nextCursor = hasMore ? (slice[slice.length - 1]?.id ?? null) : null
+
+  const months: ConversationAlbumPage['months'] = []
+  for (const item of slice) {
+    const last = months[months.length - 1]
+    if (last && last.month === item.month) {
+      last.items.push(item)
+    } else {
+      months.push({ month: item.month, items: [item] })
+    }
+  }
+
+  return {
+    displayTimezone,
+    hasMore,
+    nextCursor,
+    months
+  }
 }
 
 export const mockChatV1Api: ChatV1Api = {
@@ -308,56 +381,19 @@ return {
   },
 
   async listConversationAlbum(params) {
+    return listMockConversationMedia(params, 'album')
+  },
+
+  async listConversationEmoticons(params) {
+    return listMockConversationMedia(params, 'emoticons')
+  },
+
+  async hideAlbumItem(_conversationId, messageId, segmentIndex) {
     await delay()
-    const displayTimezone = params.displayTimezone || 'Asia/Shanghai'
-    const limit = Math.min(Math.max(params.limit ?? 30, 1), 100)
-    const allMessages = [...(messagesStore[params.conversationId] ?? [])].sort(
-      (a, b) => b.sentAt.localeCompare(a.sentAt) || Number(b.timelineSeq) - Number(a.timelineSeq)
-    )
+    const id = `${messageId}:${segmentIndex}`
+    hiddenAlbumItemIds.add(id)
 
-    const allItems = allMessages.flatMap(m => {
-      const month = (m.sentAtLocal || m.sentAt).slice(0, 7)
-
-      return (m.segments ?? []).flatMap((seg, segmentIndex) => {
-        if (seg.type !== 'image') return []
-
-        return [
-          {
-            id: `${m.id}:${segmentIndex}`,
-            messageId: m.id,
-            segmentIndex,
-            assetKey: seg.raw ?? '',
-            assetUrl: seg.assetUrl ?? null,
-            sentAtUtc: m.sentAt,
-            sentAtLocal: m.sentAtLocal || m.sentAt,
-            month,
-            participantId: m.sender?.participantId ?? null
-          }
-        ]
-      })
-    })
-
-    const startIdx = params.cursor ? Math.max(0, allItems.findIndex(item => item.id === params.cursor) + 1) : 0
-    const slice = allItems.slice(startIdx, startIdx + limit)
-    const hasMore = startIdx + slice.length < allItems.length
-    const nextCursor = hasMore ? (slice[slice.length - 1]?.id ?? null) : null
-
-    const months: Array<{ month: string; items: typeof slice }> = []
-    for (const item of slice) {
-      const last = months[months.length - 1]
-      if (last && last.month === item.month) {
-        last.items.push(item)
-      } else {
-        months.push({ month: item.month, items: [item] })
-      }
-    }
-
-    return {
-      displayTimezone,
-      hasMore,
-      nextCursor,
-      months
-    }
+    return { id, hidden: true as const }
   },
 
   async getTimelineDays(conversationId) {
@@ -513,12 +549,30 @@ return {
       bodyRaw = giftSeg.raw
     } else {
       const imageKeys = input.imageKeys ?? []
-      const imageSegments = imageKeys.map(key => ({
-        type: 'image' as const,
-        raw: `[image:${key}]`,
-        assetUrl: mockImageUrls[key] ?? null,
-        mimeType: mockImageMimes[key] ?? 'image/jpeg'
-      }))
+      const imageSegments = imageKeys.map(key => {
+        let assetUrl: string | null = mockImageUrls[key] ?? null
+        let mimeType = mockImageMimes[key]
+        if (!assetUrl) {
+          for (const m of messagesStore[input.conversationId] ?? []) {
+            for (const s of m.segments ?? []) {
+              if (s.type !== 'image') continue
+              if (s.raw === key || s.raw === `[image:${key}]`) {
+                assetUrl = s.assetUrl ?? null
+                if ('mimeType' in s && s.mimeType) mimeType = s.mimeType
+                break
+              }
+            }
+            if (assetUrl) break
+          }
+        }
+
+        return {
+          type: 'image' as const,
+          raw: key.startsWith('[image:') ? key : `[image:${key}]`,
+          assetUrl,
+          mimeType: mimeType ?? 'image/gif'
+        }
+      })
       const textPart = input.body.trim()
       const textSeg = textPart ? segmentMessageBodyPlainText(textPart) : []
       segments = [...textSeg, ...imageSegments]

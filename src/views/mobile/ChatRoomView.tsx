@@ -226,6 +226,13 @@ export default function ChatRoomView({
     empty: dictionary.chat.markedFilter?.empty ?? '暂无标记消息',
     close: dictionary.chat.markedFilter?.close ?? '关闭',
     album: dictionary.chat.markedFilter?.album ?? '相册',
+    emoticons: dictionary.chat.markedFilter?.emoticons ?? '表情',
+    hideAlbumItem: dictionary.chat.markedFilter?.hideAlbumItem ?? '删除',
+    hideAlbumItemConfirm:
+      dictionary.chat.markedFilter?.hideAlbumItemConfirm ??
+      '仅从相册/表情移除，聊天记录仍保留。确定删除？',
+    sendEmoticon: dictionary.chat.markedFilter?.sendEmoticon ?? '发送',
+    addEmoticon: dictionary.chat.markedFilter?.addEmoticon ?? '新增',
     marks: {
       LIKE: '点赞',
       FAVORITE: '收藏',
@@ -769,7 +776,12 @@ export default function ChatRoomView({
         actionLabels={dictionary.chat.actionSheet}
         errorDict={dictionary.chat.errors}
         statusDefs={statusDefs}
+        canHideAlbumItem={isOwner}
         onNavigate={messageId => void navigateToMessage(messageId)}
+        onEmoticonSent={() => {
+          setDateFilter({})
+          setScrollToDateKey(null)
+        }}
       />
       <MessageSearchDrawer
         open={searchDrawerOpen}

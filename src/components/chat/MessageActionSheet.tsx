@@ -1,15 +1,16 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Drawer from '@mui/material/Drawer'
 import Paper from '@mui/material/Paper'
+import { useTheme } from '@mui/material/styles'
 
 import ChatImageViewer from '@/components/chat/ChatImageViewer'
 import MessageActionMenuContent, { type ActionMenuLabels } from '@/components/chat/MessageActionMenuContent'
 import type { MessageAction, TimelineMessage } from '@/services/chat'
+import { resolveAssetUrl } from '@/lib/assets/resolve-asset-url'
 import { CHAT_UI, chatBottomDrawerChromeSx } from '@/components/chat/chat-ui-tokens'
 import { CHAT_C, chatPortalDrawerPaperSx } from '@/components/chat/chat-color-vars'
-import { useTheme } from '@mui/material/styles'
 
 export type ActionSheetMode = 'menu' | 'comments' | null
 
@@ -50,23 +51,34 @@ export default function MessageActionSheet({
   const theme = useTheme()
   const chatMode = theme.palette.mode === 'dark' ? 'dark' : 'light'
   const portalSheetSx = chatPortalDrawerPaperSx(chatMode)
-  const [previewSrc, setPreviewSrc] = useState<string | null>(null)
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null)
+
+  const imageUrls = useMemo(() => {
+    if (!message) return []
+
+    return message.segments.flatMap(seg => {
+      if (seg.type !== 'image') return []
+      const src = seg.assetUrl ?? resolveAssetUrl(seg.raw.replace(/^\[image:(.+)\]$/, '$1'))
+
+      return src ? [src] : []
+    })
+  }, [message])
 
   useEffect(() => {
     if (!open || mode !== 'menu') {
-      setPreviewSrc(null)
+      setPreviewIndex(null)
     }
   }, [open, mode, message?.id])
 
   useEffect(() => {
-    if (!open || mode !== 'menu' || previewSrc) return
+    if (!open || mode !== 'menu' || previewIndex !== null) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
 
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, mode, previewSrc, onClose])
+  }, [open, mode, previewIndex, onClose])
 
   const menu = message && mode === 'menu' ? (
     <MessageActionMenuContent
@@ -80,7 +92,7 @@ export default function MessageActionSheet({
       onOpenComments={onOpenComments}
       onLocate={onLocate}
       onHide={onHide}
-      onImageClick={setPreviewSrc}
+      onImageClick={(_src, index) => setPreviewIndex(index)}
       onCopy={() => {
         void navigator.clipboard?.writeText(message.bodyRaw)
         onClose()
@@ -135,7 +147,12 @@ export default function MessageActionSheet({
           {menu}
         </Paper>
       </Drawer>
-      <ChatImageViewer src={previewSrc} onClose={() => setPreviewSrc(null)} />
+      <ChatImageViewer
+        srcs={imageUrls}
+        index={previewIndex}
+        onChangeIndex={setPreviewIndex}
+        onClose={() => setPreviewIndex(null)}
+      />
     </>
   )
 }

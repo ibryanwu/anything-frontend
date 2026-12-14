@@ -1,0 +1,69 @@
+import { chatApi } from '@/services/chat'
+import type { ChatMessageImageUpload } from '@/services/chat'
+
+export const MAX_MESSAGE_IMAGE_BYTES = 10 * 1024 * 1024
+
+const GIF87A = [0x47, 0x49, 0x46, 0x38, 0x37, 0x61] as const
+const GIF89A = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61] as const
+
+function bytesMatch(buf: Uint8Array, magic: readonly number[]): boolean {
+  if (buf.length < magic.length) return false
+  return magic.every((b, i) => buf[i] === b)
+}
+
+/** GIF87a / GIF89a header — for clipboard files that omit MIME. */
+export async function hasGifMagic(file: File): Promise<boolean> {
+  const buf = new Uint8Array(await file.slice(0, 6).arrayBuffer())
+  return bytesMatch(buf, GIF87A) || bytesMatch(buf, GIF89A)
+}
+
+/**
+ * Prefer MIME / extension; fall back to magic when type is missing
+ * (common for some clipboard payloads).
+ */
+export async function isGifFile(file: File): Promise<boolean> {
+  const mime = file.type?.toLowerCase()
+  if (mime === 'image/gif') return true
+  if (mime && mime.startsWith('image/') && mime !== 'image/gif') return false
+  if (/\.gif$/i.test(file.name)) return true
+  if (!mime || mime === 'application/octet-stream') {
+    return hasGifMagic(file)
+  }
+  return false
+}
+
+export function imageFilesFromClipboard(items: DataTransferItemList | undefined): File[] {
+  if (!items) return []
+  const out: File[] = []
+  for (const item of Array.from(items)) {
+    if (item.kind !== 'file' || !item.type.startsWith('image/')) continue
+    const file = item.getAsFile()
+    if (file) out.push(file)
+  }
+  return out
+}
+
+/**
+ * Same path as composer photo send: message-images → caller sends with objectKeys.
+ * Emoticon「新增」and dialog both use uploadMessageImages; send stays in the mutation hook.
+ */
+export async function uploadConversationImages(
+  conversationId: string,
+  files: File[]
+): Promise<ChatMessageImageUpload[]> {
+  return chatApi.uploadMessageImages(conversationId, files)
+}
+
+export async function uploadAndSendImages(params: {
+  conversationId: string
+  files: File[]
+  send: (imageKeys: string[]) => Promise<unknown>
+}): Promise<ChatMessageImageUpload[]> {
+  const uploaded = await uploadConversationImages(params.conversationId, params.files)
+  const keys = uploaded.map(u => u.objectKey).filter(Boolean)
+  if (!keys.length) {
+    throw new Error('UPLOAD_EMPTY')
+  }
+  await params.send(keys)
+  return uploaded
+}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
@@ -93,6 +93,27 @@ export default function ConversationImportDialog({
 
   const handleClose = () => {
     onClose()
+  }
+
+  /** Mobile WebKit can drop multiline paste into controlled textareas; insert from clipboard ourselves. */
+  const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
+    if (phase === 'running') return
+    const pasted = e.clipboardData.getData('text/plain')
+    if (!pasted) return
+    e.preventDefault()
+    const el = e.target as HTMLTextAreaElement
+    const start = el.selectionStart ?? text.length
+    const end = el.selectionEnd ?? text.length
+    const next = text.slice(0, start) + pasted + text.slice(end)
+    setText(next)
+    const caret = start + pasted.length
+    requestAnimationFrame(() => {
+      try {
+        el.setSelectionRange(caret, caret)
+      } catch {
+        /* ignore if unmounted / not a textarea */
+      }
+    })
   }
 
   const handleStart = async () => {
@@ -231,9 +252,11 @@ export default function ConversationImportDialog({
           placeholder={labels.textPlaceholder}
           value={text}
           onChange={e => setText(e.target.value)}
+          onPaste={onPaste}
           disabled={phase === 'running'}
           fullWidth
           multiline
+          minRows={10}
           sx={{
             flex: 1,
             minHeight: 0,
@@ -242,10 +265,10 @@ export default function ConversationImportDialog({
             '& .MuiInputBase-root': {
               flex: 1,
               alignItems: 'stretch',
-              overflow: 'hidden'
+              overflow: 'auto',
+              maxHeight: '100%'
             },
             '& .MuiInputBase-input': {
-              height: '100% !important',
               overflow: 'auto !important'
             }
           }}

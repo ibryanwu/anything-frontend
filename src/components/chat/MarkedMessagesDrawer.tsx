@@ -28,9 +28,25 @@ import { collectEmojiDictionaryVersions } from '@/lib/chat/resolve-emoji-segment
 import { ChatV1HttpError } from '@/services/chat'
 import type { MarkFilterCode, MessageStatusDefinition, TimelineMessage } from '@/services/chat'
 
-export type MarkedDrawerTab = 'LIKE' | 'FAVORITE' | 'TODO' | 'IMPORTANT' | 'WISH' | 'ALBUM'
+export type MarkedDrawerTab =
+  | 'LIKE'
+  | 'FAVORITE'
+  | 'TODO'
+  | 'IMPORTANT'
+  | 'WISH'
+  | 'ALBUM'
+  | 'EMOTICONS'
 
-const TABS: MarkedDrawerTab[] = ['LIKE', 'FAVORITE', 'TODO', 'IMPORTANT', 'WISH', 'ALBUM']
+/** Mark tabs first; media tabs fixed at end: 相册 → 表情 */
+const TABS: MarkedDrawerTab[] = [
+  'LIKE',
+  'FAVORITE',
+  'TODO',
+  'IMPORTANT',
+  'WISH',
+  'ALBUM',
+  'EMOTICONS'
+]
 
 const WISH_BG = '/images/bg/wish.png'
 
@@ -39,6 +55,11 @@ export type MarkedMessagesDrawerLabels = {
   empty: string
   close: string
   album?: string
+  emoticons?: string
+  hideAlbumItem?: string
+  hideAlbumItemConfirm?: string
+  sendEmoticon?: string
+  addEmoticon?: string
   marks: Partial<Record<MarkFilterCode, string>>
 }
 
@@ -51,7 +72,11 @@ type Props = {
   actionLabels: ActionMenuLabels
   errorDict?: Record<string, string>
   statusDefs?: MessageStatusDefinition[]
+  /** OWNER only: show hide control in album/emoticons lightbox. */
+  canHideAlbumItem?: boolean
   onNavigate: (messageId: string) => void
+  /** Close drawer / return to timeline after emoticon GIF send. */
+  onEmoticonSent?: () => void
 }
 
 export default function MarkedMessagesDrawer({
@@ -62,7 +87,9 @@ export default function MarkedMessagesDrawer({
   actionLabels,
   errorDict,
   statusDefs,
-  onNavigate
+  canHideAlbumItem = false,
+  onNavigate,
+  onEmoticonSent
 }: Props) {
   const theme = useTheme()
   const portalSheetSx = chatPortalDrawerPaperSx(theme.palette.mode === 'dark' ? 'dark' : 'light')
@@ -72,10 +99,12 @@ export default function MarkedMessagesDrawer({
   const actions = useMessageAction(conversationId)
 
   const isAlbum = tab === 'ALBUM'
+  const isEmoticons = tab === 'EMOTICONS'
+  const isMediaGallery = isAlbum || isEmoticons
 
   const marked = useMarkedMessages(conversationId, {
-    marks: isAlbum ? undefined : [tab],
-    enabled: open && !isAlbum
+    marks: isMediaGallery ? undefined : [tab],
+    enabled: open && !isMediaGallery
   })
 
   const messages = useMemo(() => {
@@ -197,7 +226,11 @@ export default function MarkedMessagesDrawer({
             <ArrowBackIcon />
           </IconButton>
           <Typography variant='subtitle1' sx={{ fontWeight: 600, fontSize: CHAT_UI.navTitleFontSize }}>
-            {isAlbum ? (labels.album ?? '相册') : labels.title}
+            {isAlbum
+              ? (labels.album ?? '相册')
+              : isEmoticons
+                ? (labels.emoticons ?? '表情')
+                : labels.title}
           </Typography>
         </Toolbar>
         <Tabs
@@ -226,21 +259,46 @@ export default function MarkedMessagesDrawer({
             <Tab
               key={code}
               value={code}
-              label={code === 'ALBUM' ? (labels.album ?? '相册') : (labels.marks[code] ?? code)}
+              label={
+                code === 'ALBUM'
+                  ? (labels.album ?? '相册')
+                  : code === 'EMOTICONS'
+                    ? (labels.emoticons ?? '表情')
+                    : (labels.marks[code] ?? code)
+              }
             />
           ))}
         </Tabs>
       </AppBar>
 
       <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        {isAlbum ? (
+        {isMediaGallery ? (
           <ConversationAlbumView
+            key={isEmoticons ? 'emoticons' : 'album'}
             conversationId={conversationId}
-            enabled={open && isAlbum}
+            kind={isEmoticons ? 'emoticons' : 'album'}
+            enabled={open && isMediaGallery}
+            canHide={canHideAlbumItem}
+            hideLabel={labels.hideAlbumItem ?? '删除'}
+            hideConfirm={
+              labels.hideAlbumItemConfirm ??
+              '仅从相册/表情移除，聊天记录仍保留。确定删除？'
+            }
+            sendLabel={labels.sendEmoticon ?? '发送'}
+            addLabel={labels.addEmoticon ?? '新增'}
+            errorDict={errorDict}
             onNavigate={messageId => {
               onClose()
               onNavigate(messageId)
             }}
+            onEmoticonSent={
+              isEmoticons
+                ? () => {
+                    onClose()
+                    onEmoticonSent?.()
+                  }
+                : undefined
+            }
           />
         ) : !marked.isLoading && !marked.isError && messages.length === 0 ? (
           <Typography

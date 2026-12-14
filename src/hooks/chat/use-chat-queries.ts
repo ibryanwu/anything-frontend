@@ -29,7 +29,7 @@ import { getDisplayTimezone } from '@/lib/chat/display-timezone'
 import { alignTimelineMessageDisplay } from '@/lib/chat/format-message-time'
 import { applySelfAvatarToQueryCache } from '@/lib/chat/patch-self-avatar-cache'
 import { persistChatMeProfile, readChatMeProfile } from '@/lib/chat/chat-me-profile'
-import { removeMessageFromAlbumPages } from '@/lib/chat/album-months'
+import { removeAlbumItemFromPages, removeMessageFromAlbumPages } from '@/lib/chat/album-months'
 import type { ChatMeProfile, ConversationAlbumPage } from '@/services/chat'
 
 export const chatKeys = {
@@ -43,6 +43,8 @@ export const chatKeys = {
   marked: (conversationId: string, filterKey: string) =>
     ['chat', 'marked', conversationId, filterKey] as const,
   album: (conversationId: string, tz: string) => ['chat', 'album', conversationId, tz] as const,
+  emoticons: (conversationId: string, tz: string) =>
+    ['chat', 'emoticons', conversationId, tz] as const,
   statusDefinitions: ['chat', 'status-definitions'] as const,
   emojiDictionary: (version: string, sourcePlatform?: string) =>
     ['chat', 'emoji-dictionary', version, sourcePlatform ?? ''] as const,
@@ -190,23 +192,34 @@ export function useMarkedMessages(conversationId: string, filter: MarkedMessages
   })
 }
 
+export type ConversationMediaKind = 'album' | 'emoticons'
+
 export function useConversationAlbum(
   conversationId: string,
-  options: { enabled?: boolean; limit?: number } = {}
+  options: { enabled?: boolean; limit?: number; kind?: ConversationMediaKind } = {}
 ) {
   const displayTimezone = getDisplayTimezone()
   const limit = options.limit ?? 30
+  const kind = options.kind ?? 'album'
 
   return useInfiniteQuery({
-    queryKey: chatKeys.album(conversationId, displayTimezone),
+    queryKey:
+      kind === 'emoticons'
+        ? chatKeys.emoticons(conversationId, displayTimezone)
+        : chatKeys.album(conversationId, displayTimezone),
     initialPageParam: undefined as string | undefined,
-    queryFn: async ({ pageParam }) =>
-      chatApi.listConversationAlbum({
+    queryFn: async ({ pageParam }) => {
+      const params = {
         conversationId,
         limit,
         displayTimezone,
         ...(pageParam ? { cursor: pageParam } : {})
-      }),
+      }
+
+      return kind === 'emoticons'
+        ? chatApi.listConversationEmoticons(params)
+        : chatApi.listConversationAlbum(params)
+    },
     getNextPageParam: lastPage =>
       lastPage.hasMore && lastPage.nextCursor ? lastPage.nextCursor : undefined,
     enabled: chatAuthEnabled() && Boolean(conversationId) && (options.enabled ?? true)
@@ -632,19 +645,19 @@ export function removeHiddenMessageFromCaches(
     }
   )
 
-  queryClient.setQueriesData(
-    { queryKey: ['chat', 'album', conversationId] },
-    (old: unknown) => {
-      if (!old || typeof old !== 'object') return old
-      const data = old as { pages: ConversationAlbumPage[] }
-      if (!data.pages?.length) return old
+  const patchAlbumLikeCache = (old: unknown) => {
+    if (!old || typeof old !== 'object') return old
+    const data = old as { pages: ConversationAlbumPage[] }
+    if (!data.pages?.length) return old
 
-      return {
-        ...data,
-        pages: removeMessageFromAlbumPages(data.pages, messageId)
-      }
+    return {
+      ...data,
+      pages: removeMessageFromAlbumPages(data.pages, messageId)
     }
-  )
+  }
+
+  queryClient.setQueriesData({ queryKey: ['chat', 'album', conversationId] }, patchAlbumLikeCache)
+  queryClient.setQueriesData({ queryKey: ['chat', 'emoticons', conversationId] }, patchAlbumLikeCache)
 
   queryClient.setQueryData(chatKeys.conversation(conversationId), (old: unknown) => {
     if (!old || typeof old !== 'object') return old
@@ -671,6 +684,45 @@ export function useDeleteMessage(conversationId: string) {
       const code = err instanceof ChatV1HttpError ? err.code : ''
       if (code === 'NOT_FOUND') {
         removeHiddenMessageFromCaches(queryClient, conversationId, messageId)
+      }
+    }
+  })
+}
+
+function removeAlbumItemFromCaches(
+  queryClient: ReturnType<typeof useQueryClient>,
+  conversationId: string,
+  itemId: string
+) {
+  const patch = (old: unknown) => {
+    if (!old || typeof old !== 'object') return old
+    const data = old as { pages: ConversationAlbumPage[] }
+    if (!data.pages?.length) return old
+
+    return {
+      ...data,
+      pages: removeAlbumItemFromPages(data.pages, itemId)
+    }
+  }
+
+  queryClient.setQueriesData({ queryKey: ['chat', 'album', conversationId] }, patch)
+  queryClient.setQueriesData({ queryKey: ['chat', 'emoticons', conversationId] }, patch)
+}
+
+/** Hide one image from album + emoticons only; does not remove timeline message. */
+export function useHideAlbumItem(conversationId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: { messageId: string; segmentIndex: number; id: string }) =>
+      chatApi.hideAlbumItem(conversationId, input.messageId, input.segmentIndex),
+    onSuccess: (_data, input) => {
+      removeAlbumItemFromCaches(queryClient, conversationId, input.id)
+    },
+    onError: (err, input) => {
+      const code = err instanceof ChatV1HttpError ? err.code : ''
+      if (code === 'NOT_FOUND') {
+        removeAlbumItemFromCaches(queryClient, conversationId, input.id)
       }
     }
   })
