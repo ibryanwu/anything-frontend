@@ -124,6 +124,8 @@
       "title": "粘贴导入聊天记录",
       "textLabel": "聊天正文",
       "textPlaceholder": "粘贴发言人 + 时间 + 正文格式的聊天记录",
+      "pasteButton": "粘贴",
+      "pasteFailed": "无法读取剪贴板，请长按输入框选择粘贴",
       "start": "开始导入",
       "cancel": "取消",
       "success": "导入完成",

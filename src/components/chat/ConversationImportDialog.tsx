@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -22,6 +22,11 @@ import {
   runTextImport,
   uniqueSenderAliases
 } from '@/lib/chat/run-text-import'
+import {
+  insertTextIntoTextarea,
+  pasteTextFromDataTransfer,
+  readTextFromClipboardApi
+} from '@/lib/chat/clipboard-paste-text'
 import { chatErrorMessage } from '@/lib/chat/error-messages'
 import { ChatV1HttpError } from '@/services/chat'
 
@@ -31,6 +36,8 @@ export type ConversationImportLabels = {
   title: string
   textLabel: string
   textPlaceholder: string
+  pasteButton?: string
+  pasteFailed?: string
   start: string
   cancel: string
   success: string
@@ -97,6 +104,50 @@ export default function ConversationImportDialog({
 
   const handleClose = () => {
     onClose()
+  }
+
+  const syncHasContentFromTextarea = useCallback(() => {
+    const v = textareaRef.current?.value ?? ''
+    setHasContent(v.trim().length > 0)
+  }, [])
+
+  const applyPasteText = useCallback(
+    (text: string) => {
+      const el = textareaRef.current
+      if (!el || !text || phase === 'running') return
+      if (!el.value.trim()) {
+        el.value = text
+        el.setSelectionRange(text.length, text.length)
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+      } else {
+        insertTextIntoTextarea(el, text)
+      }
+      syncHasContentFromTextarea()
+      el.focus()
+    },
+    [phase, syncHasContentFromTextarea]
+  )
+
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (phase === 'running') return
+    const text = pasteTextFromDataTransfer(e.clipboardData)
+    if (!text) return
+    e.preventDefault()
+    insertTextIntoTextarea(e.currentTarget, text)
+    syncHasContentFromTextarea()
+  }
+
+  const handlePasteFromClipboard = () => {
+    void (async () => {
+      if (phase === 'running') return
+      const text = await readTextFromClipboardApi()
+      if (text.trim()) {
+        applyPasteText(text)
+        return
+      }
+      textareaRef.current?.focus()
+      toast.info(labels.pasteFailed ?? '请长按输入框选择粘贴，或先在备忘录中复制全文')
+    })()
   }
 
   const handleStart = async () => {
@@ -240,9 +291,19 @@ export default function ConversationImportDialog({
             gap: 0.75
           }}
         >
-          <FormLabel sx={{ color: 'text.secondary', typography: 'body2' }}>
-            {labels.textLabel}
-          </FormLabel>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+            <FormLabel sx={{ color: 'text.secondary', typography: 'body2', m: 0 }}>
+              {labels.textLabel}
+            </FormLabel>
+            <Button
+              size='small'
+              variant='outlined'
+              disabled={phase === 'running'}
+              onClick={handlePasteFromClipboard}
+            >
+              {labels.pasteButton ?? '粘贴'}
+            </Button>
+          </Box>
           <Box
             component='textarea'
             key={textareaKey}
@@ -250,6 +311,7 @@ export default function ConversationImportDialog({
             disabled={phase === 'running'}
             placeholder={labels.textPlaceholder}
             rows={10}
+            onPaste={onPaste}
             onInput={e => {
               const v = e.currentTarget.value
               setHasContent(v.trim().length > 0)
