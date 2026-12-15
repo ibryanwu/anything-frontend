@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Alert from '@mui/material/Alert'
+import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
 import FormControlLabel from '@mui/material/FormControlLabel'
@@ -9,7 +10,7 @@ import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
-import TextField from '@mui/material/TextField'
+import FormLabel from '@mui/material/FormLabel'
 import Typography from '@mui/material/Typography'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'react-toastify'
@@ -62,13 +63,15 @@ export default function ConversationImportDialog({
   onRunningChange?: (running: boolean) => void
 }) {
   const queryClient = useQueryClient()
-  const [text, setText] = useState('')
+  const [hasContent, setHasContent] = useState(false)
   const [forceReimport, setForceReimport] = useState(false)
   const [phase, setPhase] = useState<Phase>('idle')
   const [blockMessage, setBlockMessage] = useState<string | null>(null)
+  const [textareaKey, setTextareaKey] = useState(0)
   const abortRef = useRef<AbortController | null>(null)
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
 
-  const canSubmit = text.trim().length > 0 && phase !== 'running'
+  const canSubmit = hasContent && phase !== 'running'
 
   useEffect(() => {
     return () => {
@@ -79,9 +82,10 @@ export default function ConversationImportDialog({
   useEffect(() => {
     if (!open) return
     if (phase === 'idle') {
-      setText('')
+      setHasContent(false)
       setForceReimport(false)
       setBlockMessage(null)
+      setTextareaKey(k => k + 1)
     }
   }, [open, phase])
 
@@ -95,29 +99,9 @@ export default function ConversationImportDialog({
     onClose()
   }
 
-  /** Mobile WebKit can drop multiline paste into controlled textareas; insert from clipboard ourselves. */
-  const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
-    if (phase === 'running') return
-    const pasted = e.clipboardData.getData('text/plain')
-    if (!pasted) return
-    e.preventDefault()
-    const el = e.target as HTMLTextAreaElement
-    const start = el.selectionStart ?? text.length
-    const end = el.selectionEnd ?? text.length
-    const next = text.slice(0, start) + pasted + text.slice(end)
-    setText(next)
-    const caret = start + pasted.length
-    requestAnimationFrame(() => {
-      try {
-        el.setSelectionRange(caret, caret)
-      } catch {
-        /* ignore if unmounted / not a textarea */
-      }
-    })
-  }
-
   const handleStart = async () => {
-    if (!canSubmit) return
+    const text = textareaRef.current?.value ?? ''
+    if (!text.trim() || phase === 'running') return
     const controller = new AbortController()
     abortRef.current?.abort()
     abortRef.current = controller
@@ -247,32 +231,62 @@ export default function ConversationImportDialog({
           overflow: 'hidden'
         }}
       >
-        <TextField
-          label={labels.textLabel}
-          placeholder={labels.textPlaceholder}
-          value={text}
-          onChange={e => setText(e.target.value)}
-          onPaste={onPaste}
-          disabled={phase === 'running'}
-          fullWidth
-          multiline
-          minRows={10}
+        <Box
           sx={{
             flex: 1,
             minHeight: 0,
             display: 'flex',
             flexDirection: 'column',
-            '& .MuiInputBase-root': {
-              flex: 1,
-              alignItems: 'stretch',
-              overflow: 'auto',
-              maxHeight: '100%'
-            },
-            '& .MuiInputBase-input': {
-              overflow: 'auto !important'
-            }
+            gap: 0.75
           }}
-        />
+        >
+          <FormLabel sx={{ color: 'text.secondary', typography: 'body2' }}>
+            {labels.textLabel}
+          </FormLabel>
+          <Box
+            component='textarea'
+            key={textareaKey}
+            ref={textareaRef}
+            disabled={phase === 'running'}
+            placeholder={labels.textPlaceholder}
+            rows={10}
+            onInput={e => {
+              const v = e.currentTarget.value
+              setHasContent(v.trim().length > 0)
+            }}
+            sx={{
+              flex: 1,
+              minHeight: 0,
+              width: '100%',
+              boxSizing: 'border-box',
+              m: 0,
+              p: 1.75,
+              resize: 'none',
+              overflow: 'auto',
+              font: 'inherit',
+              fontSize: '1rem',
+              lineHeight: 1.5,
+              color: 'text.primary',
+              bgcolor: 'background.paper',
+              border: 1,
+              borderColor: 'divider',
+              borderRadius: 1,
+              '&:focus': {
+                outline: 'none',
+                borderColor: 'primary.main'
+              },
+              '&:disabled': {
+                color: 'text.disabled',
+                WebkitTextFillColor: theme => theme.palette.text.disabled,
+                cursor: 'not-allowed'
+              },
+              '&::placeholder': {
+                color: 'text.disabled',
+                opacity: 1
+              }
+            }}
+          />
+        </Box>
         <FormControlLabel
           control={
             <Checkbox
