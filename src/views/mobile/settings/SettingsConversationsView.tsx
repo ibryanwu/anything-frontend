@@ -154,7 +154,10 @@ export default function SettingsConversationsView({ dictionary }: { dictionary: 
         </ListItem>
         {conversations?.map(conv => {
           const hasMessages =
-            (conv.messageCount ?? 0) > 0 || Boolean(conv.lastMessageAt) || Boolean(conv.lastMessage)
+            (conv.messageCount ?? 0) > 0 ||
+            Boolean(conv.lastMessageAt) ||
+            Boolean(conv.lastSentAt) ||
+            Boolean(conv.lastMessage)
 
           return (
             <ListItem key={conv.id} sx={{ pr: 12 }}>

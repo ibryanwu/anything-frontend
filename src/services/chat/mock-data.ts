@@ -25,7 +25,9 @@ export const MOCK_CONVERSATIONS: ConversationListItem[] = [
     lastMessage: '今晚见？',
     lastMessageAt: new Date(now - 3600_000).toISOString(),
     unreadCount: 2,
-    sourceTimezone: 'Asia/Shanghai'
+    sourceTimezone: 'Asia/Shanghai',
+    conversationType: 'chat',
+    recentMonthMessageCount: 12
   },
   {
     id: 'conv-2',
@@ -33,7 +35,9 @@ export const MOCK_CONVERSATIONS: ConversationListItem[] = [
     lastMessage: '文档已更新',
     lastMessageAt: new Date(now - 86_400_000).toISOString(),
     unreadCount: 0,
-    sourceTimezone: 'Asia/Shanghai'
+    sourceTimezone: 'Asia/Shanghai',
+    conversationType: 'post',
+    recentMonthMessageCount: 48
   }
 ]
 

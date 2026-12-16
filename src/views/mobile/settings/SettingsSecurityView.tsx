@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import Dialog from '@mui/material/Dialog'
 import Divider from '@mui/material/Divider'
 import IconButton from '@mui/material/IconButton'
 import InputAdornment from '@mui/material/InputAdornment'
@@ -14,8 +15,12 @@ import Typography from '@mui/material/Typography'
 import { useAtomValue } from 'jotai'
 import { toast } from 'react-toastify'
 
+import ScreenLockKeyPad from '@/components/chat/screen-lock/ScreenLockKeyPad'
+import { useScreenLock } from '@/components/chat/screen-lock/screen-lock-context'
 import SettingsSubpageShell from '@/components/mobile/SettingsSubpageShell'
+import { chatErrorMessage } from '@/lib/chat/error-messages'
 import { useLoginHistory } from '@/hooks/chat/use-chat-queries'
+import { ChatV1HttpError } from '@/services/chat'
 import { useChangePassword } from '@/rest/auth'
 import { permissionsAtomS } from '@/stores/atom'
 import { hasApiPermission } from '@/utils/public'
@@ -93,6 +98,16 @@ export default function SettingsSecurityView({ dictionary }: { dictionary: Dicti
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
+  const [pinDialogOpen, setPinDialogOpen] = useState(false)
+  const [pinDialogMode, setPinDialogMode] = useState<'setup' | 'change'>('setup')
+  const [pinStep, setPinStep] = useState<'password' | 'setup' | 'confirm'>('password')
+  const [accountPassword, setAccountPassword] = useState('')
+  const [pendingPin, setPendingPin] = useState<string | null>(null)
+  const [pinError, setPinError] = useState<string | null>(null)
+  const [pinSubmitting, setPinSubmitting] = useState(false)
+  const [lockPending, setLockPending] = useState(false)
+
+  const { screenLock, setScreenPin, lockNow } = useScreenLock()
 
   const validationError = useMemo(() => {
     if (!oldPassword && !newPassword && !confirmPassword) return null
@@ -135,8 +150,121 @@ export default function SettingsSecurityView({ dictionary }: { dictionary: Dicti
     }
   }
 
+  const featureDisabled = screenLock?.disabledReason === 'FEATURE_DISABLED'
+  const pinConfigured = screenLock?.pinConfigured ?? false
+  const idleSeconds = screenLock?.idleSeconds ?? 30
+
+  const resetPinDialog = () => {
+    setPinStep('password')
+    setAccountPassword('')
+    setPendingPin(null)
+    setPinError(null)
+    setPinSubmitting(false)
+  }
+
+  const openPinDialog = (mode: 'setup' | 'change') => {
+    setPinDialogMode(mode)
+    resetPinDialog()
+    setPinDialogOpen(true)
+  }
+
+  const closePinDialog = () => {
+    setPinDialogOpen(false)
+    resetPinDialog()
+  }
+
+  const onSetupPinComplete = (pin: string) => {
+    setPinError(null)
+    setPendingPin(pin)
+    setPinStep('confirm')
+  }
+
+  const onConfirmPinComplete = async (pin: string) => {
+    if (!pendingPin || pin !== pendingPin) {
+      setPinError(s.screenLockPinMismatch)
+      setPendingPin(null)
+      setPinStep('setup')
+
+      return
+    }
+
+    setPinError(null)
+    setPinSubmitting(true)
+    try {
+      await setScreenPin({ password: accountPassword, pin })
+      closePinDialog()
+      toast.success(s.screenLockSetSuccess)
+    } catch (err) {
+      const code = err instanceof ChatV1HttpError ? err.code : 'UNKNOWN'
+      const message = chatErrorMessage(code)
+      setPinError(message)
+      toast.error(message || s.screenLockSetFailed)
+      if (code === 'INVALID_CREDENTIALS') {
+        setPendingPin(null)
+        setPinStep('password')
+      } else {
+        setPendingPin(null)
+        setPinStep('setup')
+      }
+    } finally {
+      setPinSubmitting(false)
+    }
+  }
+
+  const onLockNow = async () => {
+    setLockPending(true)
+    try {
+      await lockNow()
+    } finally {
+      setLockPending(false)
+    }
+  }
+
   return (
     <SettingsSubpageShell title={s.security}>
+      {!featureDisabled ? (
+        <Box sx={{ px: 2, pt: 2, pb: 1 }}>
+          <Typography variant='subtitle1' className='mb-1 font-semibold'>
+            {s.screenLockPin}
+          </Typography>
+          <Typography variant='body2' color='text.secondary' sx={{ mb: 2 }}>
+            {s.screenLockDesc}
+          </Typography>
+          <Typography variant='body2' sx={{ mb: 2 }}>
+            {pinConfigured
+              ? `${s.screenLockEnabled} · ${s.screenLockIdleTemplate.replace('{seconds}', String(idleSeconds))}`
+              : `${s.screenLockNotSet}`}
+          </Typography>
+          <Typography variant='caption' color='text.secondary' display='block' sx={{ mb: 2 }}>
+            {s.screenLockPinHint}
+          </Typography>
+          <Box className='flex flex-col gap-2'>
+            {!pinConfigured ? (
+              <Button variant='outlined' onClick={() => openPinDialog('setup')}>
+                {s.screenLockSetPin}
+              </Button>
+            ) : (
+              <>
+                <Button variant='outlined' onClick={() => openPinDialog('change')}>
+                  {s.screenLockChangePin}
+                </Button>
+                <Button variant='outlined' color='inherit' disabled={lockPending} onClick={() => void onLockNow()}>
+                  {s.screenLockNow}
+                </Button>
+              </>
+            )}
+          </Box>
+        </Box>
+      ) : (
+        <Box sx={{ px: 2, pt: 2, pb: 1 }}>
+          <Typography variant='body2' color='text.secondary'>
+            {s.screenLockFeatureDisabled}
+          </Typography>
+        </Box>
+      )}
+
+      <Divider sx={{ my: 1 }} />
+
       {canChangePassword ? (
         <Box component='form' onSubmit={e => void onSubmit(e)} sx={{ px: 2, pt: 2, pb: 1 }}>
           <Typography variant='subtitle1' className='mb-3 font-semibold'>
@@ -202,6 +330,66 @@ export default function SettingsSecurityView({ dictionary }: { dictionary: Dicti
           </ListItem>
         )}
       </List>
+
+      <Dialog open={pinDialogOpen} onClose={closePinDialog} fullScreen>
+        {pinStep === 'password' ? (
+          <Box sx={{ px: 2, py: 3, width: '100%', maxWidth: 360, mx: 'auto' }}>
+            <Typography variant='h6' align='center' fontWeight={600}>
+              {pinDialogMode === 'change' ? s.screenLockChangePinTitle : s.screenLockPinTitle}
+            </Typography>
+            <Typography variant='body2' color='text.secondary' align='center' sx={{ mt: 1, mb: 3 }}>
+              {s.screenLockPinHint}
+            </Typography>
+            <PasswordField
+              label={s.screenLockAccountPassword}
+              value={accountPassword}
+              onChange={value => {
+                setAccountPassword(value)
+                if (pinError) setPinError(null)
+              }}
+              error={Boolean(pinError)}
+              helperText={pinError ?? undefined}
+              autoComplete='current-password'
+            />
+            <Box className='flex flex-col gap-2' sx={{ mt: 3 }}>
+              <Button
+                fullWidth
+                variant='contained'
+                disabled={!accountPassword.trim()}
+                onClick={() => {
+                  setPinError(null)
+                  setPinStep('setup')
+                }}
+              >
+                {s.screenLockPasswordContinue}
+              </Button>
+              <Button fullWidth variant='text' onClick={closePinDialog}>
+                取消
+              </Button>
+            </Box>
+          </Box>
+        ) : (
+          <ScreenLockKeyPad
+            mode={pinStep === 'confirm' ? 'confirm' : 'setup'}
+            title={
+              pinStep === 'confirm'
+                ? s.screenLockConfirmPinTitle
+                : pinDialogMode === 'change'
+                  ? s.screenLockChangePinTitle
+                  : s.screenLockPinTitle
+            }
+            subtitle={pinStep === 'confirm' ? undefined : s.screenLockPinHint}
+            disabled={pinSubmitting}
+            errorMessage={pinError}
+            onDigitsComplete={pinStep === 'confirm' ? onConfirmPinComplete : onSetupPinComplete}
+            footer={
+              <Button fullWidth variant='text' disabled={pinSubmitting} onClick={closePinDialog}>
+                取消
+              </Button>
+            }
+          />
+        )}
+      </Dialog>
     </SettingsSubpageShell>
   )
 }

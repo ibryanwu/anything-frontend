@@ -440,6 +440,22 @@ return Array.isArray(data) ? data : data.items
     return chatV1Get<ChatSession>('/auth/session')
   },
 
+  async postActivity() {
+    return chatV1Post<import('./types').ScreenLockResponse>('/auth/activity', {})
+  },
+
+  async screenUnlock(pin) {
+    return chatV1Post<import('./types').ScreenLockResponse>('/auth/screen-unlock', { pin })
+  },
+
+  async screenLock() {
+    return chatV1Post<import('./types').ScreenLockResponse>('/auth/screen-lock', {})
+  },
+
+  async setScreenPin(body) {
+    return chatV1Post<import('./types').ScreenLockResponse>('/auth/screen-pin', body)
+  },
+
   async renewSession() {
     return chatV1Post<import('./types').ChatSessionRenewResult>('/auth/refresh', {})
   },

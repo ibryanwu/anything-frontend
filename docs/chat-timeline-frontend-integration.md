@@ -121,7 +121,7 @@
 
 ### 2.2 Session 与续期
 
-`GET /api/v1/auth/session` — 查询当前聊天 JWT 剩余有效期（不延长 `exp`）。
+`GET /api/v1/auth/session` — 查询当前聊天 JWT 剩余有效期（不延长 `exp`）。**V1.3+** 同时返回空闲锁屏状态 `screenLock`（不续期 idle 期限）。UI（KeyPad、设置 PIN）见 **[chat-idle-screen-lock-frontend.md](./chat-idle-screen-lock-frontend.md)**。
 
 `POST /api/v1/auth/refresh` — **续期**：须携带**尚未过期**的聊天 Bearer；响应与登录相同（新 `accessToken` / `expiresAt`）。前端应写入 `chat_access_token` Cookie 并刷新 Socket.IO 连接。
 
@@ -132,7 +132,20 @@
     "issuedAt": "...",
     "expiresAt": "...",
     "remainingSeconds": 1200,
-    "serverTime": "..."
+    "serverTime": "...",
+    "screenLock": {
+      "enabled": true,
+      "pinConfigured": true,
+      "disabledReason": null,
+      "status": "ACTIVE",
+      "version": 3,
+      "idleSeconds": 30,
+      "serverNow": "...",
+      "deadlineAt": "...",
+      "lockedAt": null,
+      "reason": null,
+      "retryAfterSeconds": 0
+    }
   },
   "requestId": "..."
 }
@@ -155,7 +168,7 @@
 
 ### 2.2.2 消息图片与有序 segments
 
-1. `POST /api/v1/conversations/:id/message-images` — 上传单张图，返回 `objectKey`（即发送时的 `assetKey`）、`assetUrl`（短时签名 URL）、`mimeType`。  
+1. `POST /api/v1/conversations/:id/message-images` — 支持单张或多张上传（`multipart/form-data`，字段名 `files` 或兼容 `file`，单次最多 9 张，单张最大 **10MB**），返回 `items: [{ objectKey, assetUrl, mimeType }]`（单张上传时顶层同时兼容返回 `objectKey`、`assetUrl`、`mimeType`）。  
 2. `POST .../messages` — 两种**互斥**写法（不可与 `giftCode` 混用）：
 
 **旧版（兼容）**：可选 `body` + 可选 `imageKeys: string[]`（最多 9 张）；至少一项非空。服务端组段顺序为：**先全部文字/表情 segment，再按 `imageKeys` 顺序追加图片**。
@@ -253,9 +266,12 @@
   "title": "AA 与 BB",
   "sourceTimezone": "Asia/Shanghai",
   "sourcePlatform": "wechat",
+  "conversationType": "chat",
   "bootstrapAllUsers": true
 }
 ```
+
+`conversationType` 可选，取值 `chat`（默认）或 `post`，供前端区分展示；创建后不可修改。列表与详情响应都会带上该字段。
 
 `bootstrapAllUsers` 默认为 `true`：创建时为每个 **isActive** 的 app 用户插入 `chat_participants`（显示名取姓名或邮箱），写入 `chat_conversation_members`（创建者为 `OWNER`，其余为 `MEMBER`），并 **自动绑定** `participant_id`，无需再 `PATCH /members/me`。设为 `false` 时仅创建者以 OWNER 加入（导入/双人会话等场景）。
 
@@ -265,9 +281,9 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/conversations` | **我加入的**会话列表（membership，非仅创建者） |
-| GET | `/conversations/:id` | 详情（参与者等；`selfParticipantId` 为 OWNER 个人偏好，共享模式勿用于 `isSelf`） |
-| PATCH | `/conversations/:id` | 改标题 / selfParticipantId / 未锁定时改时区（OWNER） |
+| GET | `/conversations` | **我加入的**会话列表（membership，非仅创建者）；每项含 `conversationType`、`recentMonthMessageCount`（近 30 天未删除消息数，按 `sent_at_utc`） |
+| GET | `/conversations/:id` | 详情（参与者等；含 `conversationType`；`selfParticipantId` 为 OWNER 个人偏好，共享模式勿用于 `isSelf`） |
+| PATCH | `/conversations/:id` | 改标题 / selfParticipantId / 未锁定时改时区（OWNER；不可改 `conversationType`） |
 | DELETE | `/conversations/:id` | 删除整个会话（OWNER；**message_count=0** 才可删；否则 `422 INVALID_STATE`） |
 | POST | `/conversations/:id/participants` | 创建参与者 `{ displayName, avatarUrl? }`（OWNER） |
 | PATCH | `/conversations/:id/participants/:participantId` | 改显示名/头像（OWNER） |
@@ -623,7 +639,7 @@ revision 冲突 → `409 REVISION_CONFLICT`，刷新 preview 后重试。
 
 响应形状与 `GET .../messages` 相同（含 `items`、`pageInfo`）。
 
-**会话相册**（筛选入口放在「许愿」之后，聚合会话内已发送图片、按月展示、点击查看大图）：见专用文档 [chat-conversation-album-frontend.md](./chat-conversation-album-frontend.md)（`GET /api/v1/conversations/:id/album`）。
+**会话相册 / 表情**（筛选入口放在「许愿」之后；列表含消息图与会话库；入库上传 `POST .../library-images` 不发气泡）：见 [chat-conversation-album-frontend.md](./chat-conversation-album-frontend.md)（`GET .../album`、`GET .../emoticons`）。
 
 `annotations` 示例：
 

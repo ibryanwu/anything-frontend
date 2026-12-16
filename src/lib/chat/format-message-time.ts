@@ -100,6 +100,45 @@ export function formatMessageBubbleTime(sentAt: string, precision: TimePrecision
   return `${dateLabel} ${timeLabel}`
 }
 
+/**
+ * Conversation list meta time: `HH:mm` today, `昨天`, else `M月D日`.
+ */
+export function formatConversationListTime(
+  sentAt: string | null | undefined,
+  displayTimezone: string,
+  yesterdayLabel = '昨天'
+): string {
+  if (!sentAt) return ''
+  const instant = parseUtcInstant(sentAt)
+  if (Number.isNaN(instant.getTime())) return ''
+
+  const { dateKey } = formatUtcInTimezone(sentAt, displayTimezone, 'MINUTE')
+  const todayKey = formatUtcInTimezone(new Date().toISOString(), displayTimezone, 'MINUTE').dateKey
+  if (dateKey === todayKey) {
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone: displayTimezone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).format(instant)
+  }
+
+  const yest = new Date()
+  yest.setDate(yest.getDate() - 1)
+  const yesterdayKey = formatUtcInTimezone(yest.toISOString(), displayTimezone, 'MINUTE').dateKey
+  if (dateKey === yesterdayKey) return yesterdayLabel
+
+  const parts = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: displayTimezone,
+    month: 'numeric',
+    day: 'numeric'
+  }).formatToParts(instant)
+  const month = parts.find(p => p.type === 'month')?.value ?? ''
+  const day = parts.find(p => p.type === 'day')?.value ?? ''
+
+  return `${month}月${day}日`
+}
+
 /** Recompute dateKey / sentAtLocal from UTC sentAt using the viewer's display timezone. */
 export function alignTimelineMessageDisplay(
   message: TimelineMessage,

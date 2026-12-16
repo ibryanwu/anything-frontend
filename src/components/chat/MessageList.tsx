@@ -15,7 +15,7 @@ import { buildMessageGroupMeta } from '@/lib/chat/message-grouping'
 import { CHAT_C } from '@/components/chat/chat-color-vars'
 import { messageListScrollSx, messageListShellSx } from '@/components/chat/chat-ui-tokens'
 
-const SCROLL_BOTTOM_THRESHOLD = 80
+const SCROLL_EDGE_THRESHOLD = 80
 
 type LoadOlderAnchor = {
   messageId: string
@@ -25,6 +25,8 @@ type LoadOlderAnchor = {
 
 type Props = {
   messages: TimelineMessage[]
+  /** `post` conversations: newest messages first (top). Default classic chat order. */
+  newestFirst?: boolean
   loading?: boolean
   loadingMore?: boolean
   hasMore?: boolean
@@ -48,6 +50,7 @@ type Props = {
 
 export default function MessageList({
   messages,
+  newestFirst = false,
   loading,
   loadingMore,
   hasMore,
@@ -70,14 +73,17 @@ export default function MessageList({
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
-  const atBottomRef = useRef(true)
+  /** Sticky edge: bottom for chat, top for post feed. */
+  const atStickyEdgeRef = useRef(true)
   const prevLenRef = useRef(messages.length)
   const loadAnchorRef = useRef<LoadOlderAnchor | null>(null)
   const loadingOlderIntentRef = useRef(false)
-  /** Jump to latest messages once when the room first has content. */
-  const pendingInitialBottomRef = useRef(true)
+  /** Jump to sticky edge once when the room first has content. */
+  const pendingInitialEdgeRef = useRef(true)
   const scrollTargetActiveRef = useRef(false)
   scrollTargetActiveRef.current = Boolean(scrollToMessageId || scrollToDateKey)
+  const newestFirstRef = useRef(newestFirst)
+  newestFirstRef.current = newestFirst
   const [showNewChip, setShowNewChip] = useState(false)
 
   const captureLoadOlderAnchor = useCallback((anchorMessageId?: string) => {
@@ -85,7 +91,7 @@ export default function MessageList({
     const messageId = anchorMessageId ?? messages[0]?.id
     if (!root || !messageId) {
       loadingOlderIntentRef.current = true
-      atBottomRef.current = false
+      atStickyEdgeRef.current = false
 
       return
     }
@@ -97,7 +103,7 @@ export default function MessageList({
       }
     }
     loadingOlderIntentRef.current = true
-    atBottomRef.current = false
+    atStickyEdgeRef.current = false
   }, [messages])
 
   const applyLoadOlderAnchor = useCallback(() => {
@@ -114,9 +120,16 @@ export default function MessageList({
   }, [])
 
   const requestLoadOlder = useCallback(() => {
+    if (newestFirst) {
+      // Older pages append below; keep scrollTop — only suppress sticky-edge jumps.
+      loadingOlderIntentRef.current = true
+      onLoadOlder?.()
+
+      return
+    }
     captureLoadOlderAnchor(messages[0]?.id)
     onLoadOlder?.()
-  }, [captureLoadOlderAnchor, messages, onLoadOlder])
+  }, [captureLoadOlderAnchor, messages, newestFirst, onLoadOlder])
 
   const groupMeta = useMemo(() => buildMessageGroupMeta(messages), [messages])
 
@@ -134,24 +147,33 @@ export default function MessageList({
     return out
   }, [messages])
 
-  const isNearBottom = useCallback(() => {
+  const isNearStickyEdge = useCallback(() => {
     const el = scrollRef.current
     if (!el) return true
+    if (newestFirstRef.current) {
+      return el.scrollTop < SCROLL_EDGE_THRESHOLD
+    }
 
-    return el.scrollHeight - el.scrollTop - el.clientHeight < SCROLL_BOTTOM_THRESHOLD
+    return el.scrollHeight - el.scrollTop - el.clientHeight < SCROLL_EDGE_THRESHOLD
   }, [])
 
-  const scrollToEnd = useCallback((behavior: ScrollBehavior = 'auto') => {
+  const scrollToStickyEdge = useCallback((behavior: ScrollBehavior = 'auto') => {
     const el = scrollRef.current
     if (el) {
-      if (behavior === 'smooth') {
+      if (newestFirstRef.current) {
+        if (behavior === 'smooth') {
+          el.scrollTo({ top: 0, behavior: 'smooth' })
+        } else {
+          el.scrollTop = 0
+        }
+      } else if (behavior === 'smooth') {
         endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
       } else {
         el.scrollTop = el.scrollHeight
       }
     }
     setShowNewChip(false)
-    atBottomRef.current = true
+    atStickyEdgeRef.current = true
   }, [])
 
   useEffect(() => {
@@ -160,8 +182,8 @@ export default function MessageList({
     if (!el) return
 
     const onScroll = () => {
-      const near = isNearBottom()
-      atBottomRef.current = near
+      const near = isNearStickyEdge()
+      atStickyEdgeRef.current = near
       if (near) setShowNewChip(false)
     }
 
@@ -173,8 +195,12 @@ export default function MessageList({
 
     const ro = new ResizeObserver(() => {
       if (loadingOlderIntentRef.current || scrollTargetActiveRef.current) return
-      if (pendingInitialBottomRef.current || atBottomRef.current) {
-        el.scrollTop = el.scrollHeight
+      if (pendingInitialEdgeRef.current || atStickyEdgeRef.current) {
+        if (newestFirstRef.current) {
+          el.scrollTop = 0
+        } else {
+          el.scrollTop = el.scrollHeight
+        }
       }
     })
 
@@ -185,43 +211,59 @@ export default function MessageList({
       el.removeEventListener('scroll', onScroll)
       ro.disconnect()
     }
-  }, [isNearBottom, loading])
+  }, [isNearStickyEdge, loading])
 
   useEffect(() => {
     if (loading) {
       loadingOlderIntentRef.current = false
       loadAnchorRef.current = null
-      pendingInitialBottomRef.current = true
+      pendingInitialEdgeRef.current = true
     }
   }, [loading])
 
   useLayoutEffect(() => {
     if (loading || scrollToMessageId || scrollToDateKey) return
-    if (!pendingInitialBottomRef.current || messages.length === 0) return
+    if (!pendingInitialEdgeRef.current || messages.length === 0) return
 
     const el = scrollRef.current
     if (!el) return
 
-    el.scrollTop = el.scrollHeight
+    const snap = () => {
+      if (newestFirst) {
+        el.scrollTop = 0
+      } else {
+        el.scrollTop = el.scrollHeight
+      }
+    }
+
+    snap()
     const frame = requestAnimationFrame(() => {
-      el.scrollTop = el.scrollHeight
-      atBottomRef.current = true
+      snap()
+      atStickyEdgeRef.current = true
       prevLenRef.current = messages.length
-      pendingInitialBottomRef.current = false
+      pendingInitialEdgeRef.current = false
       setShowNewChip(false)
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [loading, messages, messages.length, scrollToMessageId, scrollToDateKey])
+  }, [loading, messages, messages.length, newestFirst, scrollToMessageId, scrollToDateKey])
 
   useLayoutEffect(() => {
     if (scrollToMessageId || scrollToDateKey) return
-
-    const anchor = loadAnchorRef.current
-    if (!anchor || !loadingOlderIntentRef.current) return
+    if (!loadingOlderIntentRef.current) return
 
     const grew = messages.length > prevLenRef.current
     if (!grew) return
+
+    if (newestFirst) {
+      loadingOlderIntentRef.current = false
+      prevLenRef.current = messages.length
+
+      return
+    }
+
+    const anchor = loadAnchorRef.current
+    if (!anchor) return
 
     applyLoadOlderAnchor()
     const frame = requestAnimationFrame(() => {
@@ -232,12 +274,12 @@ export default function MessageList({
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [messages, messages.length, scrollToMessageId, scrollToDateKey, applyLoadOlderAnchor])
+  }, [messages, messages.length, newestFirst, scrollToMessageId, scrollToDateKey, applyLoadOlderAnchor])
 
   useEffect(() => {
     if (scrollToMessageId) {
-      pendingInitialBottomRef.current = false
-      atBottomRef.current = false
+      pendingInitialEdgeRef.current = false
+      atStickyEdgeRef.current = false
       const run = () => {
         const el = document.getElementById(`msg-${scrollToMessageId}`)
         if (el) {
@@ -250,8 +292,8 @@ export default function MessageList({
       return () => cancelAnimationFrame(frame)
     }
     if (scrollToDateKey) {
-      pendingInitialBottomRef.current = false
-      atBottomRef.current = false
+      pendingInitialEdgeRef.current = false
+      atStickyEdgeRef.current = false
       const el = document.getElementById(`day-${scrollToDateKey}`)
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -261,7 +303,7 @@ export default function MessageList({
       return
     }
 
-    if (loadingOlderIntentRef.current || pendingInitialBottomRef.current) {
+    if (loadingOlderIntentRef.current || pendingInitialEdgeRef.current) {
       return
     }
 
@@ -270,8 +312,8 @@ export default function MessageList({
 
     if (!grew) return
 
-    if (atBottomRef.current) {
-      scrollToEnd('auto')
+    if (atStickyEdgeRef.current) {
+      scrollToStickyEdge('auto')
     } else {
       setShowNewChip(true)
     }
@@ -282,10 +324,24 @@ export default function MessageList({
     scrollToMessageId,
     onScrolledToMessage,
     messages,
-    scrollToEnd
+    scrollToStickyEdge
   ])
 
   const shell = { ...messageListShellSx, ...shellSx } as typeof messageListShellSx
+
+  const loadOlderButton =
+    hasMore ? (
+      <Box key='older' className='flex justify-center py-2'>
+        <Button
+          size='small'
+          disabled={loadingMore}
+          onClick={() => requestLoadOlder()}
+          sx={{ color: CHAT_C.textSecondary }}
+        >
+          {loadingMore ? '加载中…' : '更早消息'}
+        </Button>
+      </Box>
+    ) : null
 
   if (loading) {
     return (
@@ -304,18 +360,7 @@ export default function MessageList({
         sx={{ ...messageListScrollSx, overflowAnchor: 'none' }}
       >
         <Box ref={contentRef} component='div' className='flex flex-col'>
-          {hasMore ? (
-            <Box key='older' className='flex justify-center py-2'>
-              <Button
-                size='small'
-                disabled={loadingMore}
-                onClick={() => requestLoadOlder()}
-                sx={{ color: CHAT_C.textSecondary }}
-              >
-                {loadingMore ? '加载中…' : '更早消息'}
-              </Button>
-            </Box>
-          ) : null}
+          {newestFirst ? null : loadOlderButton}
           {rows.map(row =>
             row.kind === 'day' ? (
               <DayDivider key={`d-${row.dateKey}`} dateKey={row.dateKey} label={row.label} />
@@ -337,10 +382,16 @@ export default function MessageList({
               />
             )
           )}
+          {newestFirst ? loadOlderButton : null}
           <div key='end' ref={endRef} />
         </Box>
       </Box>
-      {showNewChip ? <NewMessagesChip onClick={() => scrollToEnd()} /> : null}
+      {showNewChip ? (
+        <NewMessagesChip
+          edge={newestFirst ? 'top' : 'bottom'}
+          onClick={() => scrollToStickyEdge('smooth')}
+        />
+      ) : null}
     </Box>
   )
 }

@@ -2,21 +2,26 @@
 
 import Box from '@mui/material/Box'
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown'
+import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp'
 
 import { CHAT_C } from '@/components/chat/chat-color-vars'
 import { CHAT_UI } from '@/components/chat/chat-ui-tokens'
 
 type Props = {
   label?: string
+  /** Chat sticks to bottom; post feed sticks to top. */
+  edge?: 'top' | 'bottom'
   onClick: () => void
 }
 
-export default function NewMessagesChip({ label = '新消息', onClick }: Props) {
+export default function NewMessagesChip({ label = '新消息', edge = 'bottom', onClick }: Props) {
+  const Arrow = edge === 'top' ? KeyboardArrowUpIcon : KeyboardArrowDownIcon
+
   return (
     <Box
       sx={{
         position: 'absolute',
-        bottom: 12,
+        ...(edge === 'top' ? { top: 12 } : { bottom: 12 }),
         left: '50%',
         transform: 'translateX(-50%)',
         zIndex: 3
@@ -47,7 +52,7 @@ export default function NewMessagesChip({ label = '新消息', onClick }: Props)
         }}
       >
         {label}
-        <KeyboardArrowDownIcon sx={{ fontSize: 18 }} />
+        <Arrow sx={{ fontSize: 18 }} />
       </Box>
     </Box>
   )

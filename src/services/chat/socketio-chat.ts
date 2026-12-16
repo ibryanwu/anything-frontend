@@ -10,7 +10,22 @@ import {
 
 import { getChatBearer } from './v1-client'
 import { CHAT_SOCKET_ORIGIN } from './config'
-import type { ChatSocket, ChatSocketHandlers, MessageSyncItem } from './types'
+import type {
+  ChatSocket,
+  ChatSocketHandlers,
+  MessageSyncItem,
+  ScreenLockSessionEventPayload
+} from './types'
+
+let screenLockEventGate = false
+
+export function setScreenLockEventGate(locked: boolean) {
+  screenLockEventGate = locked
+}
+
+export function isScreenLockEventGateActive() {
+  return screenLockEventGate
+}
 
 let socket: Socket | null = null
 let joinedConversationId: string | null = null
@@ -66,9 +81,62 @@ function flushBuffer(conversationId: string, memberParticipantId: string | null)
   preJoinBuffer.push(...retained)
 }
 
+function parseSessionEventPayload(raw: unknown): ScreenLockSessionEventPayload | null {
+  if (!raw || typeof raw !== 'object') return null
+  const session = raw as Record<string, unknown>
+  const version = session.version
+  if (typeof version !== 'number') return null
+
+  return {
+    deviceSessionId: session.deviceSessionId != null ? String(session.deviceSessionId) : undefined,
+    status: session.status === 'LOCKED' ? 'LOCKED' : 'ACTIVE',
+    version,
+    reason:
+      session.reason === 'idle' ||
+      session.reason === 'manual' ||
+      session.reason === 'state_missing' ||
+      session.reason === 'pin_changed'
+        ? session.reason
+        : null,
+    serverNow: String(session.serverNow ?? new Date().toISOString()),
+    lockedAt: session.lockedAt != null ? String(session.lockedAt) : null,
+    deadlineAt: session.deadlineAt != null ? String(session.deadlineAt) : null,
+    idleSeconds: typeof session.idleSeconds === 'number' ? session.idleSeconds : undefined
+  }
+}
+
 function handleChatEvent(payload: Record<string, unknown>) {
   const convId = String(payload.conversationId ?? '')
   const type = String(payload.type ?? '')
+
+  if (type === 'session.locked' && payload.session) {
+    const session = parseSessionEventPayload(payload.session)
+    if (session) {
+      forEachSubscriber(h => h.onSessionLocked?.(session))
+    }
+
+    return
+  }
+
+  if (type === 'session.unlocked' && payload.session) {
+    const session = parseSessionEventPayload(payload.session)
+    if (session) {
+      forEachSubscriber(h => h.onSessionUnlocked?.(session))
+    }
+
+    return
+  }
+
+  if (screenLockEventGate) {
+    if (
+      type === 'message.created' ||
+      type === 'timeline.updated' ||
+      type === 'presence.updated' ||
+      type === 'message.deleted'
+    ) {
+      return
+    }
+  }
 
   if (type === 'message.created' && payload.message) {
     const item = payload.message as MessageSyncItem

@@ -16,6 +16,13 @@ const FALLBACK: Record<string, string> = {
   FORBIDDEN: '无权限执行此操作',
   NOT_FOUND: '消息不存在',
   EMPTY_BODY: '消息内容不能为空',
+  SESSION_LOCKED: '屏锁已开启，请输入 PIN 解锁',
+  UNLOCK_PIN_INVALID: 'PIN 错误',
+  UNLOCK_RATE_LIMITED: '尝试次数过多，请稍后再试',
+  INVALID_PIN_FORMAT: '请输入 2 位数字',
+  SCREEN_PIN_NOT_CONFIGURED: '请先设置屏锁 PIN',
+  SCREEN_LOCK_UNAVAILABLE: '屏锁功能暂时不可用',
+  INVALID_CREDENTIALS: '密码错误',
   UNKNOWN: '操作失败，请稍后重试'
 }
 

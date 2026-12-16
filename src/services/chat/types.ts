@@ -321,16 +321,29 @@ export type ChatAvatarUpload = {
   user: ChatMeProfile
 }
 
+/** `chat` = classic timeline (oldest→newest); `post` = feed (newest on top). */
+export type ConversationType = 'chat' | 'post'
+
 export type ConversationListItem = {
   id: string
   title: string
   avatarUrl?: string | null
   lastMessage?: string | null
+  /** Prefer when present; mock / legacy list field. */
   lastMessageAt?: string | null
+  /** API list/detail: last undeleted message time (`last_sent_at`). */
+  lastSentAt?: string | null
   unreadCount?: number
   sourceTimezone?: string
   sourcePlatform?: string
+  /** Defaults to `chat` when omitted by older APIs. */
+  conversationType?: ConversationType
   messageCount?: number
+  /**
+   * List only (`GET /conversations`): undeleted messages with
+   * `sent_at_utc >= now() - 1 month`. Not present on detail.
+   */
+  recentMonthMessageCount?: number
 }
 
 export type ConversationParticipant = {
@@ -350,6 +363,8 @@ export type CreateConversationInput = {
   title: string
   sourceTimezone: string
   sourcePlatform?: string
+  /** Defaults to `chat`; immutable after create. */
+  conversationType?: ConversationType
   /** Default true: all active users join as members with bound participants. */
   bootstrapAllUsers?: boolean
 }
@@ -498,12 +513,46 @@ export type CommentsPage = {
   pageInfo: { nextCursor?: string | null; hasMore: boolean }
 }
 
+export type ScreenLockStatus = 'ACTIVE' | 'LOCKED'
+
+export type ScreenLockDisabledReason = 'PIN_NOT_CONFIGURED' | 'FEATURE_DISABLED' | null
+
+export type ScreenLockState = {
+  enabled: boolean
+  pinConfigured: boolean
+  disabledReason: ScreenLockDisabledReason
+  status: ScreenLockStatus
+  version: number
+  idleSeconds: number
+  serverNow: string
+  deadlineAt: string | null
+  lockedAt: string | null
+  reason: 'idle' | 'manual' | 'state_missing' | 'pin_changed' | null
+  retryAfterSeconds: number
+}
+
+export type ScreenLockResponse = {
+  screenLock: ScreenLockState
+}
+
+export type ScreenLockSessionEventPayload = {
+  deviceSessionId?: string
+  status: ScreenLockStatus
+  version: number
+  reason?: ScreenLockState['reason']
+  serverNow: string
+  lockedAt?: string | null
+  deadlineAt?: string | null
+  idleSeconds?: number
+}
+
 export type ChatSession = {
   userId: string
   issuedAt: string
   expiresAt: string
   remainingSeconds: number
   serverTime: string
+  screenLock?: ScreenLockState
 }
 
 export type ChatSessionRenewResult = {
@@ -634,6 +683,10 @@ export type ChatV1Api = {
     messageId: string
   ) => Promise<{ id: string; deleted: true }>
   getSession: () => Promise<ChatSession>
+  postActivity: () => Promise<ScreenLockResponse>
+  screenUnlock: (pin: string) => Promise<ScreenLockResponse>
+  screenLock: () => Promise<ScreenLockResponse>
+  setScreenPin: (body: { password: string; pin: string }) => Promise<ScreenLockResponse>
   renewSession: () => Promise<ChatSessionRenewResult>
   listLoginHistory: (limit?: number, cursor?: string) => Promise<{ items: LoginHistoryItem[]; pageInfo: { hasMore: boolean; nextCursor?: string } }>
   listMembers: (conversationId: string) => Promise<ConversationMember[]>
@@ -659,6 +712,8 @@ export type ChatSocketHandlers = {
   onTimelineUpdated?: (conversationId: string, upToSeq: string) => void
   /** Soft-deleted message; remove from local timeline by id. */
   onMessageDeleted?: (conversationId: string, messageId: string, eventId?: string) => void
+  onSessionLocked?: (session: ScreenLockSessionEventPayload) => void
+  onSessionUnlocked?: (session: ScreenLockSessionEventPayload) => void
   onConnectionChange?: (connected: boolean) => void
   memberParticipantId?: (conversationId: string, participantId: string) => void
 }

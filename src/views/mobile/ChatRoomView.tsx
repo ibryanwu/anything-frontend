@@ -32,6 +32,7 @@ import MessageInput from '@/components/chat/MessageInput'
 import ParticipantBindBar from '@/components/chat/ParticipantBindBar'
 import ChatConnectionStatus from '@/components/chat/ChatConnectionStatus'
 import ChatPresenceCount from '@/components/chat/ChatPresenceCount'
+import ChatScreenLockCountdown from '@/components/chat/ChatScreenLockCountdown'
 import PresenceJoinFlyBanner from '@/components/chat/PresenceJoinFlyBanner'
 import MarkedMessagesDrawer, {
   type MarkedMessagesDrawerLabels
@@ -121,6 +122,7 @@ type Dict = {
       emptyOnline?: string
       joinedFly?: string
     }
+    screenLockCountdown?: string
     errors?: Record<string, string>
   }
 }
@@ -282,10 +284,14 @@ export default function ChatRoomView({
       map.set(m.id, alignTimelineMessageDisplay(m, tz))
     }
 
-    return [...map.values()].sort(
-      (a, b) => a.sentAt.localeCompare(b.sentAt) || Number(a.timelineSeq) - Number(b.timelineSeq)
-    )
-  }, [timeline.data?.pages, supplementalMessages])
+    const newestFirst = conversation?.conversationType === 'post'
+
+    return [...map.values()].sort((a, b) => {
+      const byTime = a.sentAt.localeCompare(b.sentAt) || Number(a.timelineSeq) - Number(b.timelineSeq)
+
+      return newestFirst ? -byTime : byTime
+    })
+  }, [conversation?.conversationType, timeline.data?.pages, supplementalMessages])
 
   const emojiDictionaryVersions = useMemo(
     () => collectEmojiDictionaryVersions(messages),
@@ -491,6 +497,10 @@ export default function ChatRoomView({
             panelTitle={dictionary.chat.presence?.panelTitle ?? '正在此会话'}
             emptyOnlineLabel={dictionary.chat.presence?.emptyOnline ?? '暂无成员在此会话'}
           />
+          <ChatScreenLockCountdown
+            dense
+            template={dictionary.chat.screenLockCountdown ?? '{seconds}秒后锁定'}
+          />
           <Box sx={{ flex: '1 1 auto', minWidth: 4 }} />
           <Box
             className='flex min-w-0 shrink-0 items-center'
@@ -642,8 +652,9 @@ export default function ChatRoomView({
         ) : null}
       </Box>
       <MessageList
-        key={conversationId}
+        key={`${conversationId}:${conversation?.conversationType ?? 'chat'}`}
         messages={messages}
+        newestFirst={conversation?.conversationType === 'post'}
         loading={timeline.isLoading}
         loadingMore={timeline.isFetchingNextPage}
         hasMore={timeline.hasNextPage}

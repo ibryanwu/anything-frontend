@@ -27,6 +27,8 @@ import {
   type GiftPublishRequest,
   type GiftUploadUrlRequest,
   type SendLiveMessageInput,
+  type ScreenLockState,
+  type ScreenLockResponse,
   type SetGiftSendableRequest,
   type TimelineMessage
 } from './types'
@@ -63,6 +65,41 @@ const MOCK_GIFT_CATALOG: GiftCatalogItem[] = [
 ]
 
 const delay = (ms = 200) => new Promise(resolve => setTimeout(resolve, ms))
+
+const MOCK_IDLE_SECONDS = 30
+let mockScreenPin: string | null = null
+let mockScreenStatus: ScreenLockState['status'] = 'ACTIVE'
+let mockScreenVersion = 1
+let mockScreenDeadlineAt: string | null = null
+let mockUnlockRetryAfter = 0
+let mockUnlockRetryUntil = 0
+
+function buildMockScreenLock(): ScreenLockState {
+  const serverNow = new Date().toISOString()
+  const pinConfigured = mockScreenPin != null
+
+  if (pinConfigured && mockScreenStatus === 'ACTIVE' && !mockScreenDeadlineAt) {
+    mockScreenDeadlineAt = new Date(Date.now() + MOCK_IDLE_SECONDS * 1000).toISOString()
+  }
+
+  return {
+    enabled: pinConfigured,
+    pinConfigured,
+    disabledReason: pinConfigured ? null : 'PIN_NOT_CONFIGURED',
+    status: pinConfigured ? mockScreenStatus : 'ACTIVE',
+    version: mockScreenVersion,
+    idleSeconds: MOCK_IDLE_SECONDS,
+    serverNow,
+    deadlineAt: pinConfigured && mockScreenStatus === 'ACTIVE' ? mockScreenDeadlineAt : null,
+    lockedAt: mockScreenStatus === 'LOCKED' ? serverNow : null,
+    reason: mockScreenStatus === 'LOCKED' ? 'manual' : null,
+    retryAfterSeconds: Math.max(0, Math.ceil((mockUnlockRetryUntil - Date.now()) / 1000))
+  }
+}
+
+function mockScreenLockResponse(): ScreenLockResponse {
+  return { screenLock: buildMockScreenLock() }
+}
 
 const messagesStore = structuredClone(MOCK_MESSAGES)
 const conversationsStore: ConversationListItem[] = [...MOCK_CONVERSATIONS]
@@ -203,9 +240,11 @@ return [...conversationsStore]
       id,
       title: input.title,
       sourceTimezone: input.sourceTimezone,
+      conversationType: input.conversationType ?? 'chat',
       lastMessage: null,
       lastMessageAt: null,
-      unreadCount: 0
+      unreadCount: 0,
+      recentMonthMessageCount: 0
     }
     conversationsStore.unshift(item)
     messagesStore[id] = []
@@ -850,14 +889,100 @@ return comment
   async getSession() {
     await delay()
     const expiresAt = new Date(Date.now() + 3600_000).toISOString()
-    
-return {
+
+    return {
       userId: 'mock-user',
       issuedAt: new Date().toISOString(),
       expiresAt,
       remainingSeconds: 3600,
-      serverTime: new Date().toISOString()
+      serverTime: new Date().toISOString(),
+      screenLock: buildMockScreenLock()
     } satisfies ChatSession
+  },
+
+  async postActivity() {
+    await delay()
+    if (!mockScreenPin) return mockScreenLockResponse()
+    if (mockScreenStatus === 'LOCKED') {
+      throw Object.assign(new Error('SESSION_LOCKED'), {
+        code: 'SESSION_LOCKED',
+        status: 403
+      })
+    }
+    mockScreenDeadlineAt = new Date(Date.now() + MOCK_IDLE_SECONDS * 1000).toISOString()
+    mockScreenVersion += 1
+
+    return mockScreenLockResponse()
+  },
+
+  async screenUnlock(pin) {
+    await delay()
+    if (Date.now() < mockUnlockRetryUntil) {
+      const err = Object.assign(new Error('UNLOCK_RATE_LIMITED'), {
+        code: 'UNLOCK_RATE_LIMITED',
+        status: 429,
+        details: { retryAfterSeconds: Math.ceil((mockUnlockRetryUntil - Date.now()) / 1000) }
+      })
+      throw err
+    }
+    if (!/^\d{2}$/.test(pin)) {
+      throw Object.assign(new Error('INVALID_PIN_FORMAT'), { code: 'INVALID_PIN_FORMAT', status: 400 })
+    }
+    if (!mockScreenPin || pin !== mockScreenPin) {
+      mockUnlockRetryAfter += 1
+      if (mockUnlockRetryAfter >= 5) {
+        mockUnlockRetryUntil = Date.now() + 60_000
+        mockUnlockRetryAfter = 0
+      }
+      throw Object.assign(new Error('UNLOCK_PIN_INVALID'), { code: 'UNLOCK_PIN_INVALID', status: 403 })
+    }
+    mockScreenStatus = 'ACTIVE'
+    mockScreenVersion += 1
+    mockScreenDeadlineAt = new Date(Date.now() + MOCK_IDLE_SECONDS * 1000).toISOString()
+    mockUnlockRetryAfter = 0
+    mockUnlockRetryUntil = 0
+
+    return mockScreenLockResponse()
+  },
+
+  async screenLock() {
+    await delay()
+    if (!mockScreenPin) {
+      throw Object.assign(new Error('SCREEN_PIN_NOT_CONFIGURED'), {
+        code: 'SCREEN_PIN_NOT_CONFIGURED',
+        status: 400
+      })
+    }
+    mockScreenStatus = 'LOCKED'
+    mockScreenVersion += 1
+    mockScreenDeadlineAt = null
+
+    return mockScreenLockResponse()
+  },
+
+  async setScreenPin(body) {
+    await delay()
+    if (!body.password?.trim()) {
+      throw Object.assign(new Error('INVALID_CREDENTIALS'), {
+        code: 'INVALID_CREDENTIALS',
+        status: 401
+      })
+    }
+    if (!/^\d{2}$/.test(body.pin)) {
+      throw Object.assign(new Error('INVALID_PIN_FORMAT'), { code: 'INVALID_PIN_FORMAT', status: 400 })
+    }
+    const wasConfigured = mockScreenPin != null
+    mockScreenPin = body.pin
+    mockScreenVersion += 1
+    if (wasConfigured) {
+      mockScreenStatus = 'LOCKED'
+      mockScreenDeadlineAt = null
+    } else {
+      mockScreenStatus = 'ACTIVE'
+      mockScreenDeadlineAt = new Date(Date.now() + MOCK_IDLE_SECONDS * 1000).toISOString()
+    }
+
+    return mockScreenLockResponse()
   },
 
   async renewSession() {

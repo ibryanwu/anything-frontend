@@ -11,4 +11,12 @@ export const chatSocket = USE_MOCK_CHAT ? mockChatSocket : socketIoChat
 
 export { USE_MOCK_CHAT }
 export { createIdempotencyKey } from './v1-client'
-export { ChatV1HttpError, onChatAuthExpired, onChatUnavailable, resetChatAuthExpiredFlag } from './v1-client'
+export {
+  ChatV1HttpError,
+  onChatAuthExpired,
+  onChatUnavailable,
+  onSessionLocked,
+  onScreenLockSynced,
+  onScreenLockUnavailable,
+  resetChatAuthExpiredFlag
+} from './v1-client'
