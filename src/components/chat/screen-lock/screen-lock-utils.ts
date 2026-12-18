@@ -21,7 +21,7 @@ export function screenLockFromSessionEvent(
     disabledReason: prev?.disabledReason ?? null,
     status: payload.status,
     version: payload.version,
-    idleSeconds: payload.idleSeconds ?? prev?.idleSeconds ?? 30,
+    idleSeconds: payload.idleSeconds ?? prev?.idleSeconds ?? 0,
     serverNow: payload.serverNow,
     deadlineAt: payload.deadlineAt ?? null,
     lockedAt:
@@ -61,4 +61,26 @@ export function isScreenLockIdleExpired(
   const remaining = getScreenLockRemainingSeconds(screenLock, skewMs, localNowMs)
 
   return remaining !== null && remaining <= 0
+}
+
+/** `/chat/:conversationId` — list route `/chat` is excluded. */
+export function isChatConversationPath(normalizedPath: string): boolean {
+  return /^\/chat\/[^/]+$/.test(normalizedPath)
+}
+
+export function isScreenLockContentBlocked(options: {
+  unavailable: boolean
+  uiStatus: ScreenLockUiStatus
+  screenLock: ScreenLockState | null
+  localIdleLatch: boolean
+  skewMs: number
+}): boolean {
+  if (options.unavailable) return true
+  if (options.uiStatus === 'UNKNOWN') return true
+  if (!options.screenLock?.enabled) return false
+  if (options.localIdleLatch) return true
+  if (options.screenLock.status === 'LOCKED' || options.uiStatus === 'LOCKED') return true
+  if (isScreenLockIdleExpired(options.screenLock, options.skewMs)) return true
+
+  return false
 }

@@ -21,6 +21,7 @@ import Tooltip from '@mui/material/Tooltip'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import { toast } from 'react-toastify'
 
+import { useOptionalScreenLock } from '@/components/chat/screen-lock/screen-lock-context'
 import SettingsSubpageShell from '@/components/mobile/SettingsSubpageShell'
 import {
   getDefaultConversationId,
@@ -41,6 +42,7 @@ type Dictionary = typeof zhDict
 
 export default function SettingsConversationsView({ dictionary }: { dictionary: Dictionary }) {
   const s = dictionary.settings
+  const screenLock = useOptionalScreenLock()
   const { data: conversations } = useConversations()
   const createConversation = useCreateConversation()
   const deleteConversation = useDeleteConversation()
@@ -68,6 +70,7 @@ export default function SettingsConversationsView({ dictionary }: { dictionary: 
   const handleDeleteConfirm = async () => {
     if (!pendingDelete) return
     const id = pendingDelete.id
+    if (screenLock && !screenLock.requestUnlock()) return
     try {
       await deleteConversation.mutateAsync(id)
       if (defaultConversationId === id) {
@@ -90,6 +93,7 @@ export default function SettingsConversationsView({ dictionary }: { dictionary: 
   const handleCreate = async () => {
     const title = newTitle.trim()
     if (!title) return
+    if (screenLock && !screenLock.requestUnlock()) return
     try {
       const detail = await createConversation.mutateAsync({
         title,

@@ -19,6 +19,7 @@ type Props = {
   noMessageText?: string
   yesterdayLabel?: string
   selectedId?: string | null
+  hidePreview?: boolean
   onSelect: (id: string) => void
 }
 
@@ -40,6 +41,7 @@ export default function ConversationList({
   noMessageText = '暂无消息',
   yesterdayLabel = '昨天',
   selectedId,
+  hidePreview = false,
   onSelect
 }: Props) {
   if (!items?.length) {
@@ -128,19 +130,21 @@ export default function ConversationList({
               >
                 {conv.title}
               </Typography>
-              <Typography
-                component='span'
-                sx={{
-                  fontSize: 13,
-                  lineHeight: 1.3,
-                  color: CHAT_C.textSecondary,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap'
-                }}
-              >
-                {summary}
-              </Typography>
+              {hidePreview ? null : (
+                <Typography
+                  component='span'
+                  sx={{
+                    fontSize: 13,
+                    lineHeight: 1.3,
+                    color: CHAT_C.textSecondary,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  {summary}
+                </Typography>
+              )}
             </Box>
 
             <Box

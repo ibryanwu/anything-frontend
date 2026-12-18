@@ -14,6 +14,7 @@ import IconButton from '@mui/material/IconButton'
 import ChatConnectionStatus from '@/components/chat/ChatConnectionStatus'
 import ChatThemeScope from '@/components/chat/ChatThemeScope'
 import ConversationList from '@/components/chat/ConversationList'
+import { useOptionalScreenLock } from '@/components/chat/screen-lock/screen-lock-context'
 import { CHAT_C } from '@/components/chat/chat-color-vars'
 import { useConversations } from '@/hooks/chat/use-chat-queries'
 import { useChatSocket } from '@/hooks/chat/use-chat-socket'
@@ -31,11 +32,14 @@ type Dictionary = typeof zhDict
 export default function ChatHomeView({ dictionary }: { dictionary: Dictionary }) {
   useChatSocket()
   const { data, isLoading } = useConversations()
+  const screenLock = useOptionalScreenLock()
   const router = useRouter()
   const { lang } = useParams<{ lang: Locale }>()
   const [defaultId, setDefaultId] = useState<string | null>(null)
   const [showList, setShowList] = useState(false)
   const [query, setQuery] = useState('')
+  const contentLocked = Boolean(screenLock && !screenLock.contentAccessible)
+  const listLocked = Boolean(screenLock?.screenLock?.enabled && contentLocked)
 
   useEffect(() => {
     setDefaultId(getDefaultConversationId())
@@ -58,13 +62,19 @@ export default function ChatHomeView({ dictionary }: { dictionary: Dictionary })
 
     return list.filter(c => {
       const title = c.title.toLowerCase()
+      if (listLocked) return title.includes(q)
       const preview = (c.lastMessage ?? '').toLowerCase()
 
       return title.includes(q) || preview.includes(q)
     })
-  }, [data, query])
+  }, [data, listLocked, query])
 
-  if (!showList && defaultId && defaultReady) {
+  const openConversation = (id: string) => {
+    if (screenLock && !screenLock.requestEnterConversation(id)) return
+    router.push(getLocalizedUrl(`/chat/${id}`, lang))
+  }
+
+  if (!showList && defaultId && defaultReady && !contentLocked) {
     return (
       <ChatRoomView
         conversationId={defaultId}
@@ -227,13 +237,27 @@ export default function ChatHomeView({ dictionary }: { dictionary: Dictionary })
           ) : null}
         </Box>
 
+        {listLocked ? (
+          <Typography
+            sx={{
+              px: 1,
+              pb: 0.5,
+              fontSize: 12,
+              color: CHAT_C.textMuted
+            }}
+          >
+            {dictionary.chat.screenLockListHint ?? '已锁定，进入会话需输入 PIN'}
+          </Typography>
+        ) : null}
+
         <ConversationList
           items={isLoading ? [] : filtered}
           emptyText={dictionary.chat.emptyConversations}
           noMessageText={dictionary.chat.noLastMessage ?? '暂无消息'}
           yesterdayLabel={dictionary.chat.yesterday}
           selectedId={defaultId}
-          onSelect={id => router.push(getLocalizedUrl(`/chat/${id}`, lang))}
+          hidePreview={listLocked}
+          onSelect={openConversation}
         />
       </Box>
 

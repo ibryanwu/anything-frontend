@@ -1,13 +1,21 @@
 import type { QueryClient } from '@tanstack/react-query'
 
+import type { ConversationListItem } from '@/services/chat'
+
+const CONVERSATIONS_QUERY_KEY = ['chat', 'conversations'] as const
+
 function isSensitiveChatQuery(queryKey: readonly unknown[]): boolean {
-  return Array.isArray(queryKey) && queryKey[0] === 'chat' && queryKey[1] !== 'session'
+  if (!Array.isArray(queryKey) || queryKey[0] !== 'chat') return false
+  const scope = queryKey[1]
+
+  // Keep session + conversation list metadata so LOCKED users can stay on the list.
+  return scope !== 'session' && scope !== 'conversations' && scope !== 'me'
 }
 
 /**
- * Wipe sensitive chat cache when the screen lock engages (keep session).
- * Uses setQueriesData instead of removeQueries so active observers do not
- * immediately refetch and stampede the API under the lock overlay.
+ * Wipe conversation content cache when the screen lock engages.
+ * Keeps session and list metadata (title / type / time / counts); strips any
+ * last-message preview that may still be present on cached list rows.
  */
 export function clearChatSensitiveCache(queryClient: QueryClient) {
   void queryClient.cancelQueries({
@@ -17,4 +25,9 @@ export function clearChatSensitiveCache(queryClient: QueryClient) {
     { predicate: query => isSensitiveChatQuery(query.queryKey) },
     () => undefined
   )
+  queryClient.setQueryData(CONVERSATIONS_QUERY_KEY, (old: ConversationListItem[] | undefined) => {
+    if (!old) return old
+
+    return old.map(item => ({ ...item, lastMessage: null }))
+  })
 }

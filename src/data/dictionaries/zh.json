@@ -53,6 +53,8 @@
       "joinedFly": "{name} 来了"
     },
     "screenLockCountdown": "{seconds}秒后锁定",
+    "screenLockListHint": "已锁定，进入会话需输入 PIN",
+    "screenLockBackToList": "返回会话列表",
     "calendar": {
       "pickDate": "选择日期",
       "confirm": "定位"
@@ -192,7 +194,7 @@
     "passwordSameAsOld": "新密码不能与当前密码相同",
     "loginHistory": "登录记录",
     "screenLockPin": "屏锁 PIN",
-    "screenLockDesc": "空闲一段时间后将锁定聊天界面（以服务端 idleSeconds 为准）",
+    "screenLockDesc": "空闲 3 分钟无操作后将锁定聊天界面（以服务端 idleSeconds 为准）",
     "screenLockNotSet": "未设置",
     "screenLockEnabled": "已开启",
     "screenLockIdleTemplate": "空闲 {seconds} 秒后锁定",

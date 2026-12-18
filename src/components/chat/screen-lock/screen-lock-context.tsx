@@ -10,6 +10,8 @@ export type ScreenLockContextValue = {
   screenLock: ScreenLockState | null
   uiStatus: ScreenLockUiStatus
   isOverlayVisible: boolean
+  /** False while session is unknown, locked, idle-expired, or unavailable. */
+  contentAccessible: boolean
   lockReason: ScreenLockState['reason']
   enterPad: () => void
   lockNow: () => Promise<void>
@@ -17,6 +19,10 @@ export type ScreenLockContextValue = {
   refreshSession: () => Promise<void>
   applyScreenLock: (next: ScreenLockState) => void
   logout: () => void
+  /** Returns true when the caller may navigate into the conversation. */
+  requestEnterConversation: (conversationId: string) => boolean
+  /** Returns true when LOCKED write/enter actions may proceed. Shows KeyPad when locked. */
+  requestUnlock: () => boolean
 }
 
 const ScreenLockContext = createContext<ScreenLockContextValue | null>(null)

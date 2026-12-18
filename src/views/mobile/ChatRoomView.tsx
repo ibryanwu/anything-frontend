@@ -43,6 +43,7 @@ import MessageSearchDrawer, {
 import MessageList from '@/components/chat/MessageList'
 import PinnedMessagesBar from '@/components/chat/PinnedMessagesBar'
 import ChatThemeScope from '@/components/chat/ChatThemeScope'
+import { useOptionalScreenLock } from '@/components/chat/screen-lock/screen-lock-context'
 import { CHAT_C } from '@/components/chat/chat-color-vars'
 import { CHAT_UI } from '@/components/chat/chat-ui-tokens'
 import { chatToolIconButtonSx } from '@/components/chat/chat-button-styles'
@@ -149,18 +150,29 @@ const DEFAULT_IMPORT_LABELS: ConversationImportLabels = {
   requestIdSuffix: 'requestId'
 }
 
-export default function ChatRoomView({
-  conversationId,
-  dictionary,
-  variant = 'standalone',
-  onShowConversationList
-}: {
+type ChatRoomViewProps = {
   conversationId: string
   dictionary: Dict
   /** When embedded on the chat tab as the default room, back shows the session list. */
   variant?: 'standalone' | 'homeDefault'
   onShowConversationList?: () => void
-}) {
+}
+
+export default function ChatRoomView(props: ChatRoomViewProps) {
+  const screenLock = useOptionalScreenLock()
+  if (screenLock && !screenLock.contentAccessible) {
+    return <ChatThemeScope className='h-full min-h-0 w-full flex-1'>{null}</ChatThemeScope>
+  }
+
+  return <ChatRoomViewContent {...props} />
+}
+
+function ChatRoomViewContent({
+  conversationId,
+  dictionary,
+  variant = 'standalone',
+  onShowConversationList
+}: ChatRoomViewProps) {
   const router = useRouter()
   const { lang } = useParams<{ lang: Locale }>()
   const [dateFilter, setDateFilter] = useState<{ fromDate?: string; toDate?: string }>({})

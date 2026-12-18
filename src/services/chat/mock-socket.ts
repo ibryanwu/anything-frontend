@@ -1,5 +1,6 @@
 import { initConversationPresenceFromJoinAck, resetConversationPresence } from '@/lib/chat/conversation-presence'
 
+import { isMockScreenLocked } from './mock-api'
 import { MOCK_MEMBER_PARTICIPANT_ID } from './mock-data'
 import type { ChatSocket, ChatSocketHandlers } from './types'
 
@@ -26,6 +27,9 @@ export const mockChatSocket: ChatSocket = {
     }
   },
   joinConversation(conversationId) {
+    if (isMockScreenLocked()) {
+      return Promise.reject(Object.assign(new Error('Session locked'), { code: 'SESSION_LOCKED' }))
+    }
     activeConv = conversationId
     resetConversationPresence(conversationId)
     initConversationPresenceFromJoinAck(conversationId, {

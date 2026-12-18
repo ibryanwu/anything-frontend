@@ -152,7 +152,7 @@ export default function SettingsSecurityView({ dictionary }: { dictionary: Dicti
 
   const featureDisabled = screenLock?.disabledReason === 'FEATURE_DISABLED'
   const pinConfigured = screenLock?.pinConfigured ?? false
-  const idleSeconds = screenLock?.idleSeconds ?? 30
+  const idleSeconds = screenLock?.idleSeconds
 
   const resetPinDialog = () => {
     setPinStep('password')
@@ -232,7 +232,9 @@ export default function SettingsSecurityView({ dictionary }: { dictionary: Dicti
           </Typography>
           <Typography variant='body2' sx={{ mb: 2 }}>
             {pinConfigured
-              ? `${s.screenLockEnabled} · ${s.screenLockIdleTemplate.replace('{seconds}', String(idleSeconds))}`
+              ? idleSeconds
+                ? `${s.screenLockEnabled} · ${s.screenLockIdleTemplate.replace('{seconds}', String(idleSeconds))}`
+                : s.screenLockEnabled
               : `${s.screenLockNotSet}`}
           </Typography>
           <Typography variant='caption' color='text.secondary' display='block' sx={{ mb: 2 }}>

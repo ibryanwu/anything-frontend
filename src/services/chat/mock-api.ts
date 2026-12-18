@@ -66,7 +66,7 @@ const MOCK_GIFT_CATALOG: GiftCatalogItem[] = [
 
 const delay = (ms = 200) => new Promise(resolve => setTimeout(resolve, ms))
 
-const MOCK_IDLE_SECONDS = 30
+const MOCK_IDLE_SECONDS = 180
 let mockScreenPin: string | null = null
 let mockScreenStatus: ScreenLockState['status'] = 'ACTIVE'
 let mockScreenVersion = 1
@@ -99,6 +99,32 @@ function buildMockScreenLock(): ScreenLockState {
 
 function mockScreenLockResponse(): ScreenLockResponse {
   return { screenLock: buildMockScreenLock() }
+}
+
+function throwMockSessionLocked(): never {
+  throw Object.assign(new Error('SESSION_LOCKED'), {
+    code: 'SESSION_LOCKED',
+    status: 403
+  })
+}
+
+function syncMockIdleLock() {
+  if (!mockScreenPin || mockScreenStatus === 'LOCKED') return
+  if (mockScreenDeadlineAt && Date.parse(mockScreenDeadlineAt) <= Date.now()) {
+    mockScreenStatus = 'LOCKED'
+    mockScreenDeadlineAt = null
+    mockScreenVersion += 1
+  }
+}
+
+export function isMockScreenLocked(): boolean {
+  syncMockIdleLock()
+
+  return Boolean(mockScreenPin) && mockScreenStatus === 'LOCKED'
+}
+
+function assertMockUnlocked() {
+  if (isMockScreenLocked()) throwMockSessionLocked()
 }
 
 const messagesStore = structuredClone(MOCK_MESSAGES)
@@ -225,7 +251,7 @@ async function listMockConversationMedia(
   }
 }
 
-export const mockChatV1Api: ChatV1Api = {
+const mockChatV1ApiImpl: ChatV1Api = {
   async listConversations() {
     await delay()
     
@@ -888,6 +914,7 @@ return comment
 
   async getSession() {
     await delay()
+    syncMockIdleLock()
     const expiresAt = new Date(Date.now() + 3600_000).toISOString()
 
     return {
@@ -902,6 +929,7 @@ return comment
 
   async postActivity() {
     await delay()
+    syncMockIdleLock()
     if (!mockScreenPin) return mockScreenLockResponse()
     if (mockScreenStatus === 'LOCKED') {
       throw Object.assign(new Error('SESSION_LOCKED'), {
@@ -1181,6 +1209,32 @@ return {
     return { batchId, status: 'COMMITTING' as const }
   }
 }
+
+const MOCK_LOCK_EXEMPT = new Set([
+  'listConversations',
+  'getSession',
+  'postActivity',
+  'screenUnlock',
+  'screenLock',
+  'setScreenPin',
+  'renewSession',
+  'listLoginHistory',
+  'uploadAvatar'
+])
+
+export const mockChatV1Api: ChatV1Api = new Proxy(mockChatV1ApiImpl, {
+  get(target, prop, receiver) {
+    const value = Reflect.get(target, prop, receiver)
+    if (typeof value !== 'function' || typeof prop !== 'string') return value
+    if (MOCK_LOCK_EXEMPT.has(prop)) return value.bind(target)
+
+    return async (...args: unknown[]) => {
+      assertMockUnlocked()
+
+      return (value as (...fnArgs: unknown[]) => unknown).apply(target, args)
+    }
+  }
+})
 
 function findMessage(conversationId: string, messageId: string) {
   return messagesStore[conversationId]?.find(m => m.id === messageId)

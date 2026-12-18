@@ -15,6 +15,7 @@ type ScreenLockOverlayProps = {
   onUnlock: (pin: string) => void | Promise<void>
   onRetrySession?: () => void
   onLogout: () => void
+  onBackToList?: () => void
 }
 
 export default function ScreenLockOverlay({
@@ -25,7 +26,8 @@ export default function ScreenLockOverlay({
   padDisabled,
   onUnlock,
   onRetrySession,
-  onLogout
+  onLogout,
+  onBackToList
 }: ScreenLockOverlayProps) {
   if (variant === 'unavailable') {
     return (
@@ -91,9 +93,16 @@ export default function ScreenLockOverlay({
           errorMessage={errorMessage}
           onDigitsComplete={onUnlock}
           footer={
-            <Button fullWidth variant='text' color='inherit' onClick={onLogout}>
-              退出登录
-            </Button>
+            <>
+              {onBackToList ? (
+                <Button fullWidth variant='text' color='inherit' onClick={onBackToList}>
+                  返回会话列表
+                </Button>
+              ) : null}
+              <Button fullWidth variant='text' color='inherit' onClick={onLogout}>
+                退出登录
+              </Button>
+            </>
           }
         />
       </Box>
