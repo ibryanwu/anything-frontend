@@ -42,6 +42,8 @@ export const chatKeys = {
   pinned: (conversationId: string, tz: string) => ['chat', 'pinned', conversationId, tz] as const,
   marked: (conversationId: string, filterKey: string) =>
     ['chat', 'marked', conversationId, filterKey] as const,
+  links: (conversationId: string, filterKey: string) =>
+    ['chat', 'links', conversationId, filterKey] as const,
   album: (conversationId: string, tz: string) => ['chat', 'album', conversationId, tz] as const,
   emoticons: (conversationId: string, tz: string) =>
     ['chat', 'emoticons', conversationId, tz] as const,
@@ -179,6 +181,39 @@ export function useMarkedMessages(conversationId: string, filter: MarkedMessages
         fromDate: filter.fromDate,
         toDate: filter.toDate,
         mark: filter.marks?.length ? filter.marks : undefined,
+        ...(pageParam ? { cursor: pageParam, direction: 'older' as const } : {})
+      })
+
+      return page
+    },
+    getNextPageParam: lastPage =>
+      lastPage.pageInfo.hasOlder && lastPage.pageInfo.olderCursor
+        ? lastPage.pageInfo.olderCursor
+        : undefined,
+    enabled: chatAuthEnabled() && Boolean(conversationId) && (filter.enabled ?? true)
+  })
+}
+
+export type LinkMessagesFilter = {
+  fromDate?: string
+  toDate?: string
+  enabled?: boolean
+}
+
+export function useLinkMessages(conversationId: string, filter: LinkMessagesFilter = {}) {
+  const displayTimezone = getDisplayTimezone()
+  const filterKey = `${displayTimezone}:${filter.fromDate ?? ''}:${filter.toDate ?? ''}`
+
+  return useInfiniteQuery({
+    queryKey: chatKeys.links(conversationId, filterKey),
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) => {
+      const page = await chatApi.listLinkMessages({
+        conversationId,
+        limit: 50,
+        displayTimezone,
+        fromDate: filter.fromDate,
+        toDate: filter.toDate,
         ...(pageParam ? { cursor: pageParam, direction: 'older' as const } : {})
       })
 
@@ -567,6 +602,7 @@ export function useMessageAction(conversationId: string) {
     void queryClient.invalidateQueries({ queryKey: chatKeys.timeline(conversationId, filterKey) })
     void queryClient.invalidateQueries({ queryKey: chatKeys.pinned(conversationId, displayTimezone) })
     void queryClient.invalidateQueries({ queryKey: ['chat', 'marked', conversationId] })
+    void queryClient.invalidateQueries({ queryKey: ['chat', 'links', conversationId] })
   }
 
   const setAction = useMutation({
@@ -628,22 +664,22 @@ export function removeHiddenMessageFromCaches(
     }
   )
 
-  queryClient.setQueriesData(
-    { queryKey: ['chat', 'marked', conversationId] },
-    (old: unknown) => {
-      if (!old || typeof old !== 'object') return old
-      const data = old as { pages: Array<{ items: import('@/services/chat').TimelineMessage[] }> }
-      if (!data.pages?.length) return old
+  const dropMessageFromPagedCache = (old: unknown) => {
+    if (!old || typeof old !== 'object') return old
+    const data = old as { pages: Array<{ items: import('@/services/chat').TimelineMessage[] }> }
+    if (!data.pages?.length) return old
 
-      return {
-        ...data,
-        pages: data.pages.map(page => ({
-          ...page,
-          items: page.items.filter(m => m.id !== messageId)
-        }))
-      }
+    return {
+      ...data,
+      pages: data.pages.map(page => ({
+        ...page,
+        items: page.items.filter(m => m.id !== messageId)
+      }))
     }
-  )
+  }
+
+  queryClient.setQueriesData({ queryKey: ['chat', 'marked', conversationId] }, dropMessageFromPagedCache)
+  queryClient.setQueriesData({ queryKey: ['chat', 'links', conversationId] }, dropMessageFromPagedCache)
 
   const patchAlbumLikeCache = (old: unknown) => {
     if (!old || typeof old !== 'object') return old

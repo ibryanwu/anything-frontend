@@ -243,6 +243,8 @@ function ChatRoomViewContent({
     close: dictionary.chat.markedFilter?.close ?? '关闭',
     album: dictionary.chat.markedFilter?.album ?? '相册',
     emoticons: dictionary.chat.markedFilter?.emoticons ?? '表情',
+    links: dictionary.chat.markedFilter?.links ?? '链接',
+    linksEmpty: dictionary.chat.markedFilter?.linksEmpty ?? '暂无链接',
     hideAlbumItem: dictionary.chat.markedFilter?.hideAlbumItem ?? '删除',
     hideAlbumItemConfirm:
       dictionary.chat.markedFilter?.hideAlbumItemConfirm ??

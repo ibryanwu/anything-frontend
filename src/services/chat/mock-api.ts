@@ -18,6 +18,7 @@ import {
   type ConversationListItem,
   type ImportBatch,
   type ListConversationAlbumParams,
+  type ListLinkMessagesParams,
   type ListMarkedMessagesParams,
   type ListTimelineMessagesParams,
   type MessageAction,
@@ -462,6 +463,45 @@ return {
         hasOlder,
         hasNewer,
         snapshotToken: params.snapshotToken ?? `snap-${params.conversationId}-marked`
+      }
+    }
+  },
+
+  async listLinkMessages(params: ListLinkMessagesParams) {
+    await delay()
+    const all = [...(messagesStore[params.conversationId] ?? [])].sort(
+      (a, b) => Number(a.timelineSeq) - Number(b.timelineSeq)
+    )
+    const dateFiltered = filterByDate(all, params.fromDate, params.toDate)
+    const filtered = dateFiltered.filter(m => /https?:\/\//i.test(m.bodyRaw ?? ''))
+
+    const limit = params.limit ?? 50
+    let items: TimelineMessage[]
+    if (params.cursor) {
+      const idx = filtered.findIndex(m => m.id === params.cursor)
+      if (params.direction === 'older' && idx >= 0) {
+        items = filtered.slice(Math.max(0, idx - limit), idx)
+      } else if (params.direction === 'newer' && idx >= 0) {
+        items = filtered.slice(idx + 1, idx + 1 + limit)
+      } else {
+        items = filtered.slice(-limit)
+      }
+    } else {
+      items = filtered.slice(-limit)
+    }
+
+    const hasOlder = items.length > 0 && filtered[0]?.id !== items[0]?.id
+    const hasNewer =
+      items.length > 0 && filtered[filtered.length - 1]?.id !== items[items.length - 1]?.id
+
+    return {
+      items: withEmbeddedComments(items),
+      pageInfo: {
+        olderCursor: items[0]?.id ?? null,
+        newerCursor: items[items.length - 1]?.id ?? null,
+        hasOlder,
+        hasNewer,
+        snapshotToken: params.snapshotToken ?? `snap-${params.conversationId}-links`
       }
     }
   },

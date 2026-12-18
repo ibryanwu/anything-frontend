@@ -21,6 +21,7 @@ import type {
   EmojiDictionary,
   ImportBatch,
   ImportBatchPreview,
+  ListLinkMessagesParams,
   ListMarkedMessagesParams,
   ListTimelineMessagesParams,
   MessageComment,
@@ -164,6 +165,32 @@ return Array.isArray(data) ? data : data.items
           ...(markParam ? { mark: markParam } : {})
         }
       }
+    )
+    const withComments = (items: TimelineMessage[]) =>
+      items.map(m => ({
+        ...m,
+        comments: normalizeMessageComments(m.comments)
+      }))
+
+    if (Array.isArray(data)) {
+      return { items: withComments(data), pageInfo: {} }
+    }
+    if ('items' in data) {
+      return { ...data, items: withComments(data.items) }
+    }
+    const { items, pageInfo } = paginatedItems(data as { items: TimelineMessagesPage['items'] })
+
+    return {
+      items: withComments(items),
+      pageInfo: pageInfo as TimelineMessagesPage['pageInfo']
+    }
+  },
+
+  async listLinkMessages(params: ListLinkMessagesParams) {
+    const { conversationId, ...query } = params
+    const data = await chatV1Get<TimelineMessagesPage | TimelineMessagesPage['items']>(
+      `/conversations/${conversationId}/links`,
+      { params: query }
     )
     const withComments = (items: TimelineMessage[]) =>
       items.map(m => ({

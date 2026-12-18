@@ -193,6 +193,19 @@ export type ListMarkedMessagesParams = {
   participantId?: string
 }
 
+/** GET .../links — same pagination as timeline / marked-messages. Cursor is not interchangeable. */
+export type ListLinkMessagesParams = {
+  conversationId: string
+  limit?: number
+  direction?: 'older' | 'newer'
+  cursor?: string
+  snapshotToken?: string | null
+  fromDate?: string
+  toDate?: string
+  displayTimezone?: string
+  participantId?: string
+}
+
 export type TimelineMessagesPage = {
   items: TimelineMessage[]
   pageInfo: TimelinePageInfo
@@ -629,6 +642,7 @@ export type ChatV1Api = {
   getMessageContext: (params: MessageContextParams) => Promise<MessageContextPage>
   listPinnedMessages: (conversationId: string, displayTimezone?: string) => Promise<TimelineMessage[]>
   listMarkedMessages: (params: ListMarkedMessagesParams) => Promise<TimelineMessagesPage>
+  listLinkMessages: (params: ListLinkMessagesParams) => Promise<TimelineMessagesPage>
   listConversationAlbum: (params: ListConversationAlbumParams) => Promise<ConversationAlbumPage>
   /** GIF-only gallery; response shape matches album. Cursor must not be mixed with album. */
   listConversationEmoticons: (params: ListConversationAlbumParams) => Promise<ConversationAlbumPage>

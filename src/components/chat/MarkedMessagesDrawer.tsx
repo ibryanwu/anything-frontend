@@ -20,7 +20,12 @@ import type { ActionMenuLabels } from '@/components/chat/MessageActionMenuConten
 import { CHAT_C, chatPortalDrawerPaperSx } from '@/components/chat/chat-color-vars'
 import { CHAT_SHELL_MAX_WIDTH, CHAT_UI } from '@/components/chat/chat-ui-tokens'
 import { chatToolIconButtonSx } from '@/components/chat/chat-button-styles'
-import { useEmojiDictionaries, useMarkedMessages, useMessageAction } from '@/hooks/chat/use-chat-queries'
+import {
+  useEmojiDictionaries,
+  useLinkMessages,
+  useMarkedMessages,
+  useMessageAction
+} from '@/hooks/chat/use-chat-queries'
 import { alignTimelineMessageDisplay } from '@/lib/chat/format-message-time'
 import { getDisplayTimezone } from '@/lib/chat/display-timezone'
 import { chatErrorMessage } from '@/lib/chat/error-messages'
@@ -36,8 +41,11 @@ export type MarkedDrawerTab =
   | 'WISH'
   | 'ALBUM'
   | 'EMOTICONS'
+  | 'LINKS'
 
-/** Mark tabs first; media tabs fixed at end: 相册 → 表情 */
+type MarkFilterTab = Exclude<MarkedDrawerTab, 'ALBUM' | 'EMOTICONS' | 'LINKS'>
+
+/** Mark tabs first; extra tabs fixed at end: 相册 → 表情 → 链接 */
 const TABS: MarkedDrawerTab[] = [
   'LIKE',
   'FAVORITE',
@@ -45,7 +53,8 @@ const TABS: MarkedDrawerTab[] = [
   'IMPORTANT',
   'WISH',
   'ALBUM',
-  'EMOTICONS'
+  'EMOTICONS',
+  'LINKS'
 ]
 
 const WISH_BG = '/images/bg/wish.png'
@@ -56,6 +65,8 @@ export type MarkedMessagesDrawerLabels = {
   close: string
   album?: string
   emoticons?: string
+  links?: string
+  linksEmpty?: string
   hideAlbumItem?: string
   hideAlbumItemConfirm?: string
   sendEmoticon?: string
@@ -105,21 +116,27 @@ export default function MarkedMessagesDrawer({
 
   const isAlbum = tab === 'ALBUM'
   const isEmoticons = tab === 'EMOTICONS'
+  const isLinks = tab === 'LINKS'
   const isMediaGallery = isAlbum || isEmoticons
+  const isMarkTab = !isMediaGallery && !isLinks
 
   const marked = useMarkedMessages(conversationId, {
-    marks: isMediaGallery ? undefined : [tab],
-    enabled: open && !isMediaGallery
+    marks: isMarkTab ? [tab as MarkFilterTab] : undefined,
+    enabled: open && isMarkTab
   })
+  const links = useLinkMessages(conversationId, {
+    enabled: open && isLinks
+  })
+  const listQuery = isLinks ? links : marked
 
   const messages = useMemo(() => {
     const tz = getDisplayTimezone()
-    const items = marked.data?.pages.flatMap(p => p.items) ?? []
+    const items = listQuery.data?.pages.flatMap(p => p.items) ?? []
 
     return items
       .map(m => alignTimelineMessageDisplay(m, tz))
       .sort((a, b) => a.sentAt.localeCompare(b.sentAt) || Number(a.timelineSeq) - Number(b.timelineSeq))
-  }, [marked.data?.pages])
+  }, [listQuery.data?.pages])
 
   const emojiVersions = useMemo(() => collectEmojiDictionaryVersions(messages), [messages])
   const { lookup: emojiLookup, invalidateVersion } = useEmojiDictionaries(emojiVersions)
@@ -235,7 +252,9 @@ export default function MarkedMessagesDrawer({
               ? (labels.album ?? '相册')
               : isEmoticons
                 ? (labels.emoticons ?? '表情')
-                : labels.title}
+                : isLinks
+                  ? (labels.links ?? '链接')
+                  : labels.title}
           </Typography>
         </Toolbar>
         <Tabs
@@ -269,7 +288,9 @@ export default function MarkedMessagesDrawer({
                   ? (labels.album ?? '相册')
                   : code === 'EMOTICONS'
                     ? (labels.emoticons ?? '表情')
-                    : (labels.marks[code] ?? code)
+                    : code === 'LINKS'
+                      ? (labels.links ?? '链接')
+                      : (labels.marks[code] ?? code)
               }
             />
           ))}
@@ -313,20 +334,20 @@ export default function MarkedMessagesDrawer({
                 : undefined
             }
           />
-        ) : !marked.isLoading && !marked.isError && messages.length === 0 ? (
+        ) : !listQuery.isLoading && !listQuery.isError && messages.length === 0 ? (
           <Typography
             variant='body2'
             sx={{ p: 3, textAlign: 'center', color: CHAT_C.textSecondary }}
           >
-            {labels.empty}
+            {isLinks ? (labels.linksEmpty ?? '暂无链接') : labels.empty}
           </Typography>
         ) : (
           <MessageList
             messages={messages}
-            loading={marked.isLoading}
-            loadingMore={marked.isFetchingNextPage}
-            hasMore={marked.hasNextPage}
-            onLoadOlder={() => void marked.fetchNextPage()}
+            loading={listQuery.isLoading}
+            loadingMore={listQuery.isFetchingNextPage}
+            hasMore={listQuery.hasNextPage}
+            onLoadOlder={() => void listQuery.fetchNextPage()}
             statusDefs={statusDefs}
             selectedMessageId={activeMessage?.id ?? null}
             onLongPress={pickMessage}
