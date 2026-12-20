@@ -13,6 +13,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import RefreshIcon from '@mui/icons-material/Refresh'
 
+import ZoomableImage from '@/components/chat/ZoomableImage'
 import type { ConversationAlbumItem } from '@/services/chat'
 
 type Props = {
@@ -59,6 +60,7 @@ export default function AlbumImageLightbox({
   const open = index !== null && index >= 0 && index < items.length
   const current = open ? items[index] : null
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const [imageZoomed, setImageZoomed] = useState(false)
   const touchStartX = useRef<number | null>(null)
   const touchStartY = useRef<number | null>(null)
 
@@ -78,8 +80,13 @@ export default function AlbumImageLightbox({
   }, [index, items.length, onChangeIndex])
 
   useEffect(() => {
+    setImageZoomed(false)
+  }, [index, open])
+
+  useEffect(() => {
     if (!open) return
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (imageZoomed) return
       if (e.key === 'ArrowLeft') {
         e.preventDefault()
         goPrev()
@@ -92,16 +99,16 @@ export default function AlbumImageLightbox({
     window.addEventListener('keydown', handleKeyDown)
 
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [open, goPrev, goNext])
+  }, [open, goPrev, goNext, imageZoomed])
 
   const handleTouchStart = (e: React.TouchEvent) => {
-    if (e.touches.length !== 1) return
+    if (imageZoomed || e.touches.length !== 1) return
     touchStartX.current = e.touches[0]!.clientX
     touchStartY.current = e.touches[0]!.clientY
   }
 
   const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartX.current === null || touchStartY.current === null) return
+    if (imageZoomed || touchStartX.current === null || touchStartY.current === null) return
     const touch = e.changedTouches[0]
     if (!touch) return
     const dx = touch.clientX - touchStartX.current
@@ -187,7 +194,7 @@ export default function AlbumImageLightbox({
           overflow: 'hidden'
         }}
       >
-        {hasPrev ? (
+        {hasPrev && !imageZoomed ? (
           <IconButton
             aria-label='上一张'
             onClick={goPrev}
@@ -235,24 +242,28 @@ export default function AlbumImageLightbox({
               </Button>
             </Box>
           ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              key={current.id}
-              src={current.assetUrl!}
-              alt=''
-              draggable={false}
-              onError={() => setFailedSrc(current.assetUrl)}
-              style={{
-                maxWidth: '100%',
-                maxHeight: '100%',
-                objectFit: 'contain',
-                touchAction: 'pinch-zoom'
+            <Box
+              sx={{
+                position: 'absolute',
+                inset: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                px: 1
               }}
-            />
+            >
+              <ZoomableImage
+                key={current.id}
+                src={current.assetUrl!}
+                resetKey={index ?? 0}
+                onZoomChange={setImageZoomed}
+                onError={() => setFailedSrc(current.assetUrl)}
+              />
+            </Box>
           )
         ) : null}
 
-        {hasNext ? (
+        {hasNext && !imageZoomed ? (
           <IconButton
             aria-label='下一张'
             onClick={goNext}

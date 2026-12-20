@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Dialog from '@mui/material/Dialog'
 import IconButton from '@mui/material/IconButton'
@@ -8,6 +8,8 @@ import Typography from '@mui/material/Typography'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import CloseIcon from '@mui/icons-material/Close'
+
+import ZoomableImage from '@/components/chat/ZoomableImage'
 
 type Props = {
   srcs: string[]
@@ -21,6 +23,7 @@ export default function ChatImageViewer({ srcs, index, onChangeIndex, onClose }:
   const src = open ? srcs[index]! : null
   const hasPrev = open && index > 0
   const hasNext = open && index < srcs.length - 1
+  const [imageZoomed, setImageZoomed] = useState(false)
   const touchStartX = useRef<number | null>(null)
   const touchStartY = useRef<number | null>(null)
 
@@ -33,8 +36,13 @@ export default function ChatImageViewer({ srcs, index, onChangeIndex, onClose }:
   }, [index, srcs.length, onChangeIndex])
 
   useEffect(() => {
+    setImageZoomed(false)
+  }, [index, open])
+
+  useEffect(() => {
     if (!open) return
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (imageZoomed) return
       if (e.key === 'ArrowLeft') {
         e.preventDefault()
         goPrev()
@@ -49,16 +57,16 @@ export default function ChatImageViewer({ srcs, index, onChangeIndex, onClose }:
     window.addEventListener('keydown', handleKeyDown)
 
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [open, goPrev, goNext, onClose])
+  }, [open, goPrev, goNext, onClose, imageZoomed])
 
   const handleTouchStart = (e: React.TouchEvent) => {
-    if (e.touches.length !== 1) return
+    if (imageZoomed || e.touches.length !== 1) return
     touchStartX.current = e.touches[0]!.clientX
     touchStartY.current = e.touches[0]!.clientY
   }
 
   const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartX.current === null || touchStartY.current === null) return
+    if (imageZoomed || touchStartX.current === null || touchStartY.current === null) return
     const touch = e.changedTouches[0]
     if (!touch) return
     const dx = touch.clientX - touchStartX.current
@@ -126,7 +134,7 @@ export default function ChatImageViewer({ srcs, index, onChangeIndex, onClose }:
           pb: 'max(14px, env(safe-area-inset-bottom))'
         }}
       >
-        {hasPrev ? (
+        {hasPrev && !imageZoomed ? (
           <IconButton
             aria-label='上一张'
             onClick={goPrev}
@@ -144,24 +152,29 @@ export default function ChatImageViewer({ srcs, index, onChangeIndex, onClose }:
         ) : null}
 
         {src ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            key={src}
-            src={src}
-            alt=''
-            draggable={false}
-            onClick={onClose}
-            style={{
-              maxWidth: '100%',
-              maxHeight: '100%',
-              objectFit: 'contain',
-              cursor: 'zoom-out',
-              touchAction: 'pinch-zoom'
+          <Box
+            sx={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              px: 1,
+              pb: 'max(14px, env(safe-area-inset-bottom))',
+              pt: 0
             }}
-          />
+          >
+            <ZoomableImage
+              key={src}
+              src={src}
+              resetKey={index ?? 0}
+              onZoomChange={setImageZoomed}
+              onBackdropClick={onClose}
+            />
+          </Box>
         ) : null}
 
-        {hasNext ? (
+        {hasNext && !imageZoomed ? (
           <IconButton
             aria-label='下一张'
             onClick={goNext}
