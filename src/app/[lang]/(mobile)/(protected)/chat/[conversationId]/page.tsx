@@ -5,7 +5,7 @@ import { getDictionary } from '@/utils/getDictionary'
 import type { Locale } from '@configs/i18n'
 
 export const metadata: Metadata = {
-  title: '聊天'
+  title: '会话'
 }
 
 export default async function ChatRoomPage(props: {
