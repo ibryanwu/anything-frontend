@@ -185,6 +185,9 @@ export default function ChatDayCalendar({
             sx={{
               width: '100%',
               maxWidth: '100%',
+              // 日期格加高到 44px 后，6 周的月份会超出 MUI 默认的 336px 高度，末行被裁掉
+              height: 'auto',
+              maxHeight: 'none',
               bgcolor: CHAT_C.surface,
               color: CHAT_C.text,
               '& .MuiDayCalendar-header, & .MuiDayCalendar-weekContainer': {
