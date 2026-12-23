@@ -13,6 +13,8 @@ export { USE_MOCK_CHAT }
 export { createIdempotencyKey } from './v1-client'
 export {
   ChatV1HttpError,
+  getUsableChatBearer,
+  isChatTokenExpired,
   onChatAuthExpired,
   onChatUnavailable,
   onSessionLocked,
@@ -20,3 +22,15 @@ export {
   onScreenLockUnavailable,
   resetChatAuthExpiredFlag
 } from './v1-client'
+export {
+  endChatSession,
+  initChatSessionLifecycle,
+  recordChatUserActivity,
+  registerChatLogoutNavigate,
+  registerChatSessionQueryClient,
+  renewChatSessionManual,
+  setChatSessionLocalExpiry,
+  shouldShowRenewBanner,
+  stopChatSessionLifecycle
+} from './chat-session'
+export { shutdownChatSocket } from './socketio-chat'

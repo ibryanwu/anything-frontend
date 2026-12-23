@@ -7,8 +7,9 @@ import {
   initConversationPresenceFromJoinAck,
   resetConversationPresence
 } from '@/lib/chat/conversation-presence'
+import { readChatMeProfile } from '@/lib/chat/chat-me-profile'
 
-import { getChatBearer } from './v1-client'
+import { getUsableChatBearer } from './v1-client'
 import { CHAT_SOCKET_ORIGIN } from './config'
 import type {
   ChatSocket,
@@ -28,10 +29,19 @@ export function isScreenLockEventGateActive() {
 }
 
 let socket: Socket | null = null
-let joinedConversationId: string | null = null
-let joinedMemberParticipantId: string | null = null
+/** Previous socket during token rebuild swap; receives duplicate leaves. */
+let legacySocket: Socket | null = null
 
-/** Multiple hooks (home list + room) share one Socket.IO client. */
+let desiredConversationId: string | null = null
+let actualConversationId: string | null = null
+let actualMemberParticipantId: string | null = null
+
+let joinSeq = 0
+let joinInFlight: { conversationId: string; seq: number } | null = null
+let leaveWhileJoining = false
+let alignJoinPromise: Promise<void> | null = null
+let rebuildPromise: Promise<void> | null = null
+
 const subscribers = new Set<ChatSocketHandlers>()
 
 type BufferedEvent =
@@ -51,10 +61,19 @@ type BufferedEvent =
 
 const preJoinBuffer: BufferedEvent[] = []
 
+function activeConversationForEvents(): string | null {
+  return actualConversationId
+}
+
 function forEachSubscriber(fn: (h: ChatSocketHandlers) => void) {
   for (const h of subscribers) {
     fn(h)
   }
+}
+
+function emitLeaveOnSockets(conversationId: string) {
+  socket?.emit('conversation.leave', { conversationId })
+  legacySocket?.emit('conversation.leave', { conversationId })
 }
 
 function flushBuffer(conversationId: string, memberParticipantId: string | null) {
@@ -79,6 +98,16 @@ function flushBuffer(conversationId: string, memberParticipantId: string | null)
 
   preJoinBuffer.length = 0
   preJoinBuffer.push(...retained)
+}
+
+function clearActualPresence() {
+  const prev = actualConversationId
+  actualConversationId = null
+  actualMemberParticipantId = null
+  if (prev) {
+    resetConversationPresence(prev)
+  }
+  preJoinBuffer.length = 0
 }
 
 function parseSessionEventPayload(raw: unknown): ScreenLockSessionEventPayload | null {
@@ -127,6 +156,22 @@ function handleChatEvent(payload: Record<string, unknown>) {
     return
   }
 
+  if (type === 'member.updated' && payload.member) {
+    const member = payload.member as { userId?: string; action?: string }
+    const selfId = readChatMeProfile()?.id
+    if (
+      selfId &&
+      member.userId === selfId &&
+      member.action === 'removed' &&
+      convId &&
+      actualConversationId === convId
+    ) {
+      forEachSubscriber(h => h.onMemberRemoved?.(convId))
+    }
+
+    return
+  }
+
   if (screenLockEventGate) {
     if (
       type === 'message.created' ||
@@ -138,11 +183,13 @@ function handleChatEvent(payload: Record<string, unknown>) {
     }
   }
 
+  const joined = activeConversationForEvents()
+
   if (type === 'message.created' && payload.message) {
     const item = payload.message as MessageSyncItem
 
-    if (joinedConversationId === convId) {
-      forEachSubscriber(h => h.onSyncItem?.(item, joinedMemberParticipantId))
+    if (joined === convId) {
+      forEachSubscriber(h => h.onSyncItem?.(item, actualMemberParticipantId))
     } else {
       preJoinBuffer.push({ type: 'message.created', conversationId: convId, item })
     }
@@ -151,7 +198,7 @@ function handleChatEvent(payload: Record<string, unknown>) {
   if (type === 'timeline.updated' && payload.timeline) {
     const timeline = payload.timeline as { upToSeq: string }
 
-    if (joinedConversationId === convId) {
+    if (joined === convId) {
       forEachSubscriber(h => h.onTimelineUpdated?.(convId, timeline.upToSeq))
     } else {
       preJoinBuffer.push({
@@ -179,7 +226,7 @@ function handleChatEvent(payload: Record<string, unknown>) {
       participantId: presence.participantId ?? null
     }
 
-    if (joinedConversationId === convId) {
+    if (joined === convId) {
       applyConversationPresenceUpdate(convId, update)
     } else {
       preJoinBuffer.push({
@@ -197,7 +244,7 @@ function handleChatEvent(payload: Record<string, unknown>) {
     const eventId = payload.eventId != null ? String(payload.eventId) : undefined
     if (!messageId) return
 
-    if (joinedConversationId === convId) {
+    if (joined === convId) {
       forEachSubscriber(h => h.onMessageDeleted?.(convId, messageId, eventId))
     } else {
       preJoinBuffer.push({
@@ -210,44 +257,32 @@ function handleChatEvent(payload: Record<string, unknown>) {
   }
 }
 
+function detachSocket(s: Socket | null) {
+  s?.removeAllListeners()
+  s?.disconnect()
+}
+
 function teardownSocket() {
-  socket?.removeAllListeners()
-  socket?.disconnect()
+  detachSocket(socket)
+  detachSocket(legacySocket)
   socket = null
-  joinedConversationId = null
-  joinedMemberParticipantId = null
-  preJoinBuffer.length = 0
+  legacySocket = null
+  joinInFlight = null
+  leaveWhileJoining = false
+  clearActualPresence()
 }
 
-function ensureSocket(): Socket | null {
-  if (socket) return socket
-
-  const token = getChatBearer()
-  if (!token || !CHAT_SOCKET_ORIGIN) {
-    forEachSubscriber(h => h.onConnectionChange?.(false))
-    return null
+export function shutdownChatSocket() {
+  if (desiredConversationId) {
+    emitLeaveOnSockets(desiredConversationId)
   }
-
-  socket = io(`${CHAT_SOCKET_ORIGIN}/chat`, {
-    transports: ['websocket'],
-    auth: { token }
-  })
-
-  socket.on('connect', () => {
-    forEachSubscriber(h => h.onConnectionChange?.(true))
-  })
-  socket.on('disconnect', () => {
-    forEachSubscriber(h => h.onConnectionChange?.(false))
-  })
-  socket.on('chat.event', handleChatEvent)
-
-  return socket
+  desiredConversationId = null
+  teardownSocket()
+  forEachSubscriber(h => h.onConnectionChange?.(false))
 }
 
-function waitUntilConnected(timeoutMs = 10_000): Promise<boolean> {
-  const s = socket
-  if (!s) return Promise.resolve(false)
-  if (s.connected) return Promise.resolve(true)
+function waitUntilConnected(target: Socket, timeoutMs = 10_000): Promise<boolean> {
+  if (target.connected) return Promise.resolve(true)
 
   return new Promise(resolve => {
     let settled = false
@@ -255,21 +290,294 @@ function waitUntilConnected(timeoutMs = 10_000): Promise<boolean> {
       if (settled) return
       settled = true
       clearTimeout(timer)
-      s.off('connect', onConnect)
-      s.off('disconnect', onDisconnect)
-      s.off('connect_error', onError)
+      target.off('connect', onConnect)
+      target.off('disconnect', onDisconnect)
+      target.off('connect_error', onError)
       resolve(ok)
     }
     const onConnect = () => finish(true)
     const onDisconnect = () => finish(false)
     const onError = () => finish(false)
-    const timer = setTimeout(() => finish(s.connected), timeoutMs)
+    const timer = setTimeout(() => finish(target.connected), timeoutMs)
 
-    s.once('connect', onConnect)
-    s.once('disconnect', onDisconnect)
-    s.once('connect_error', onError)
+    target.once('connect', onConnect)
+    target.once('disconnect', onDisconnect)
+    target.once('connect_error', onError)
   })
 }
+
+function waitForJoinAck(seq: number, timeoutMs = 2_000): Promise<void> {
+  if (!joinInFlight || joinInFlight.seq !== seq) {
+    return Promise.resolve()
+  }
+
+  return new Promise(resolve => {
+    const start = Date.now()
+    const tick = () => {
+      if (!joinInFlight || joinInFlight.seq !== seq) {
+        resolve()
+        return
+      }
+      if (Date.now() - start >= timeoutMs) {
+        resolve()
+        return
+      }
+      setTimeout(tick, 50)
+    }
+    tick()
+  })
+}
+
+function onSocketConnect(s: Socket) {
+  forEachSubscriber(h => h.onConnectionChange?.(true))
+
+  if (desiredConversationId && !screenLockEventGate) {
+    void alignJoinState()
+    const cid = desiredConversationId
+    forEachSubscriber(h => h.onReconnectSync?.(cid))
+  }
+}
+
+function onSocketDisconnect(reason: string) {
+  clearActualPresence()
+  forEachSubscriber(h => h.onConnectionChange?.(false))
+
+  if (reason === 'io server disconnect') {
+    void import('./chat-session').then(m => m.handleSocketServerDisconnect())
+  }
+}
+
+function onSocketConnectError(s: Socket) {
+  if (s.active === false) {
+    void import('./chat-session').then(m => m.handleSocketConnectError())
+  }
+}
+
+function attachSocketListeners(s: Socket) {
+  s.on('connect', () => onSocketConnect(s))
+  s.on('disconnect', reason => onSocketDisconnect(reason))
+  s.on('connect_error', () => onSocketConnectError(s))
+  s.on('chat.event', handleChatEvent)
+}
+
+function createSocket(): Socket | null {
+  if (!CHAT_SOCKET_ORIGIN) return null
+
+  const instance = io(`${CHAT_SOCKET_ORIGIN}/chat`, {
+    transports: ['websocket'],
+    forceNew: true,
+    auth: cb => {
+      const token = getUsableChatBearer()
+      cb(token ? { token } : {})
+    }
+  })
+
+  attachSocketListeners(instance)
+
+  return instance
+}
+
+function ensureSocket(): Socket | null {
+  if (socket) return socket
+
+  if (!getUsableChatBearer()) {
+    forEachSubscriber(h => h.onConnectionChange?.(false))
+    return null
+  }
+
+  socket = createSocket()
+
+  return socket
+}
+
+type JoinAck = {
+  conversationId?: string
+  memberParticipantId?: string | null
+  status?: string
+  presenceAvailable?: boolean
+  presenceVersion?: number
+  onlineMembers?: Array<{ userId: string; participantId?: string | null }>
+}
+
+async function emitJoinAndWait(
+  target: Socket,
+  conversationId: string,
+  seq: number
+): Promise<{ ok: boolean; memberParticipantId: string | null }> {
+  return new Promise(resolve => {
+    const timer = setTimeout(() => {
+      resolve({ ok: false, memberParticipantId: null })
+    }, 8_000)
+
+    target.emit('conversation.join', { conversationId }, (ack: JoinAck | null) => {
+      clearTimeout(timer)
+
+      if (joinInFlight?.seq !== seq) {
+        if (ack?.conversationId && ack.status !== 'error') {
+          emitLeaveOnSockets(ack.conversationId)
+        }
+        resolve({ ok: false, memberParticipantId: null })
+        return
+      }
+
+      if (!ack?.conversationId || ack.status === 'error') {
+        joinInFlight = null
+        resolve({ ok: false, memberParticipantId: null })
+        return
+      }
+
+      const ackConv = ack.conversationId
+      const memberParticipantId = ack.memberParticipantId ?? null
+
+      if (desiredConversationId !== ackConv) {
+        emitLeaveOnSockets(ackConv)
+        joinInFlight = null
+        resolve({ ok: false, memberParticipantId: null })
+        return
+      }
+
+      if (leaveWhileJoining) {
+        leaveWhileJoining = false
+        emitLeaveOnSockets(ackConv)
+        joinInFlight = null
+        if (desiredConversationId === ackConv) {
+          resolve({ ok: false, memberParticipantId: null })
+          return
+        }
+      }
+
+      initConversationPresenceFromJoinAck(ackConv, ack)
+      actualConversationId = ackConv
+      actualMemberParticipantId = memberParticipantId
+      joinInFlight = null
+      forEachSubscriber(h => h.memberParticipantId?.(ackConv, memberParticipantId ?? ''))
+      flushBuffer(ackConv, memberParticipantId)
+      resolve({ ok: true, memberParticipantId })
+    })
+  })
+}
+
+async function performJoin(conversationId: string): Promise<{ memberParticipantId: string | null }> {
+  const s = ensureSocket()
+  if (!s) return { memberParticipantId: null }
+
+  resetConversationPresence(conversationId)
+
+  const connected = await waitUntilConnected(s)
+  if (!connected || socket !== s) {
+    return { memberParticipantId: null }
+  }
+
+  if (actualConversationId && actualConversationId !== conversationId) {
+    emitLeaveOnSockets(actualConversationId)
+    clearActualPresence()
+  }
+
+  const seq = ++joinSeq
+  joinInFlight = { conversationId, seq }
+  leaveWhileJoining = false
+
+  let result = await emitJoinAndWait(s, conversationId, seq)
+
+  if (!result.ok && desiredConversationId === conversationId && socket?.connected) {
+    void import('./chat-session').then(m => m.scheduleSocketRecoveryRebuild())
+  }
+
+  return { memberParticipantId: result.memberParticipantId }
+}
+
+async function alignJoinState(): Promise<void> {
+  if (alignJoinPromise) return alignJoinPromise
+
+  alignJoinPromise = (async () => {
+    try {
+      if (screenLockEventGate) return
+
+      const desired = desiredConversationId
+      if (!desired) {
+        if (actualConversationId) {
+          emitLeaveOnSockets(actualConversationId)
+          clearActualPresence()
+        }
+        return
+      }
+
+      if (actualConversationId === desired && !joinInFlight) return
+
+      if (joinInFlight) {
+        if (joinInFlight.conversationId === desired) return
+        leaveWhileJoining = true
+        await waitForJoinAck(joinInFlight.seq)
+      }
+
+      await performJoin(desired)
+    } finally {
+      alignJoinPromise = null
+      const desired = desiredConversationId
+      if (
+        desired &&
+        actualConversationId !== desired &&
+        !joinInFlight &&
+        !screenLockEventGate
+      ) {
+        void alignJoinState()
+      }
+    }
+  })()
+
+  return alignJoinPromise
+}
+
+export async function rebuildChatSocket(): Promise<void> {
+  if (rebuildPromise) return rebuildPromise
+  if (subscribers.size === 0) return
+
+  rebuildPromise = (async () => {
+    try {
+      const desired = desiredConversationId
+      const old = socket
+      const oldActualOnServer = actualConversationId
+      const next = createSocket()
+      if (!next) return
+
+      legacySocket = old
+      socket = next
+      clearActualPresence()
+
+      const connected = await waitUntilConnected(next)
+      if (!connected) {
+        socket = old
+        legacySocket = null
+        detachSocket(next)
+        return
+      }
+
+      if (desired && !screenLockEventGate) {
+        await performJoin(desired)
+      }
+
+      if (old) {
+        if (oldActualOnServer) {
+          old.emit('conversation.leave', { conversationId: oldActualOnServer })
+        }
+        detachSocket(old)
+      }
+      legacySocket = null
+    } finally {
+      rebuildPromise = null
+    }
+  })()
+
+  return rebuildPromise
+}
+
+const hotDispose =
+  typeof module !== 'undefined'
+    ? (module as unknown as { hot?: { dispose: (fn: () => void) => void } }).hot?.dispose
+    : undefined
+hotDispose?.(() => {
+  shutdownChatSocket()
+})
 
 export const socketIoChat: ChatSocket = {
   connect(handlers) {
@@ -289,84 +597,70 @@ export const socketIoChat: ChatSocket = {
     }
 
     if (subscribers.size === 0) {
+      if (desiredConversationId) {
+        emitLeaveOnSockets(desiredConversationId)
+      }
+      desiredConversationId = null
       teardownSocket()
     }
   },
   reconnect() {
-    const conv = joinedConversationId
-    teardownSocket()
+    detachSocket(socket)
+    socket = null
+    legacySocket = null
+    joinInFlight = null
+    leaveWhileJoining = false
+    clearActualPresence()
+
     if (subscribers.size === 0) return
 
     ensureSocket()
-    if (conv) void this.joinConversation(conv)
+    if (desiredConversationId) {
+      void alignJoinState()
+    }
+  },
+  async rebuild() {
+    await rebuildChatSocket()
   },
   async joinConversation(conversationId) {
-    const s = ensureSocket()
-    if (!s) {
-      return { memberParticipantId: null }
-    }
+    desiredConversationId = conversationId
+    await alignJoinState()
 
-    resetConversationPresence(conversationId)
-
-    const connected = await waitUntilConnected()
-    if (!connected || !socket) {
-      return { memberParticipantId: null }
-    }
-
-    const attemptJoin = () =>
-      new Promise<{ ok: boolean; memberParticipantId: string | null }>(resolve => {
-        const timer = setTimeout(() => {
-          resolve({ ok: false, memberParticipantId: null })
-        }, 8_000)
-
-        socket!.emit(
-          'conversation.join',
-          { conversationId },
-          (
-            ack: {
-              conversationId?: string
-              memberParticipantId?: string | null
-              status?: string
-              presenceAvailable?: boolean
-              presenceVersion?: number
-              onlineMembers?: Array<{ userId: string; participantId?: string | null }>
-            } | null
-          ) => {
-            clearTimeout(timer)
-            // Success ack always includes conversationId; memberParticipantId may be null.
-            if (!ack?.conversationId || ack.status === 'error') {
-              resolve({ ok: false, memberParticipantId: null })
-              return
-            }
-            const memberParticipantId = ack.memberParticipantId ?? null
-            initConversationPresenceFromJoinAck(conversationId, ack)
-            joinedConversationId = conversationId
-            joinedMemberParticipantId = memberParticipantId
-            forEachSubscriber(h =>
-              h.memberParticipantId?.(conversationId, memberParticipantId ?? '')
-            )
-            flushBuffer(conversationId, memberParticipantId)
-            resolve({ ok: true, memberParticipantId })
-          }
-        )
-      })
-
-    let result = await attemptJoin()
-    if (!result.ok) {
-      await new Promise(r => setTimeout(r, 200))
-      if (socket?.connected) {
-        result = await attemptJoin()
-      }
-    }
-
-    return { memberParticipantId: result.memberParticipantId }
+    return { memberParticipantId: actualMemberParticipantId }
   },
   leaveConversation(conversationId) {
-    socket?.emit('conversation.leave', { conversationId })
-    if (joinedConversationId === conversationId) {
-      joinedConversationId = null
-      joinedMemberParticipantId = null
+    if (desiredConversationId === conversationId) {
+      desiredConversationId = null
     }
-    resetConversationPresence(conversationId)
+
+    emitLeaveOnSockets(conversationId)
+
+    if (joinInFlight?.conversationId === conversationId) {
+      leaveWhileJoining = true
+    }
+
+    if (actualConversationId === conversationId) {
+      clearActualPresence()
+    } else {
+      resetConversationPresence(conversationId)
+    }
+  },
+  pauseConversationPresence() {
+    const id = actualConversationId ?? desiredConversationId
+    if (id) {
+      emitLeaveOnSockets(id)
+    }
+    if (actualConversationId) {
+      clearActualPresence()
+    }
+  },
+  resumeConversationPresence() {
+    if (desiredConversationId && !screenLockEventGate) {
+      void alignJoinState()
+      forEachSubscriber(h => h.onReconnectSync?.(desiredConversationId!))
+    }
+  },
+  getDesiredConversationId() {
+    return desiredConversationId
   }
 }

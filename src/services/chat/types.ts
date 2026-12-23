@@ -730,6 +730,10 @@ export type ChatSocketHandlers = {
   onSessionUnlocked?: (session: ScreenLockSessionEventPayload) => void
   onConnectionChange?: (connected: boolean) => void
   memberParticipantId?: (conversationId: string, participantId: string) => void
+  /** Socket reconnected or re-joined after background / token rebuild — catch up messages. */
+  onReconnectSync?: (conversationId: string) => void
+  /** Current user was removed from the conversation. */
+  onMemberRemoved?: (conversationId: string) => void
 }
 
 export type ChatSocket = {
@@ -738,8 +742,14 @@ export type ChatSocket = {
   disconnect: (handlers?: ChatSocketHandlers) => void
   /** Re-handshake with latest chat token (after session refresh). */
   reconnect: () => void
+  /** New connection + join, then drop previous socket (token renew / multi-tab refresh). */
+  rebuild: () => Promise<void>
   joinConversation: (
     conversationId: string
   ) => Promise<{ memberParticipantId: string | null }>
   leaveConversation: (conversationId: string) => void
+  /** Tab backgrounded — leave room but keep desired conversation for resume. */
+  pauseConversationPresence: () => void
+  resumeConversationPresence: () => void
+  getDesiredConversationId: () => string | null
 }

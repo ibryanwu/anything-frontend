@@ -78,7 +78,13 @@ export class ApiClientManager {
       },
       function (error) {
         if (error.response && error.response.status === 401) {
-          Cookies.remove(AUTH_TOKEN_KEY);
+          if (typeof window !== 'undefined') {
+            void import('@/services/chat').then(({ endChatSession }) => {
+              endChatSession();
+            });
+          } else {
+            Cookies.remove(AUTH_TOKEN_KEY);
+          }
         }
         return Promise.reject(error);
       }

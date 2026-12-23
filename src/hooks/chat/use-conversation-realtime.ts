@@ -38,7 +38,10 @@ function mergeMessages(existing: TimelineMessage[], incoming: TimelineMessage[])
 
 export function useConversationRealtime(
   conversationId: string,
-  options?: { onMessageDeleted?: (messageId: string) => void }
+  options?: {
+    onMessageDeleted?: (messageId: string) => void
+    onMemberRemoved?: (conversationId: string) => void
+  }
 ) {
   const queryClient = useQueryClient()
   const memberParticipantIdRef = useRef<string | null>(null)
@@ -46,7 +49,9 @@ export function useConversationRealtime(
   const confirmedAfterSeqRef = useRef('0')
   const seenDeletedEventIdsRef = useRef(new Set<string>())
   const onMessageDeletedRef = useRef(options?.onMessageDeleted)
+  const onMemberRemovedRef = useRef(options?.onMemberRemoved)
   onMessageDeletedRef.current = options?.onMessageDeleted
+  onMemberRemovedRef.current = options?.onMemberRemoved
   const [synced, setSynced] = useState(false)
 
   useEffect(() => {
@@ -204,6 +209,20 @@ export function useConversationRealtime(
         removeHiddenMessageFromCaches(queryClient, conversationId, messageId)
         onGiftMessageDeleted(messageId)
         onMessageDeletedRef.current?.(messageId)
+      },
+      onReconnectSync: async cid => {
+        if (cancelled || cid !== conversationId) return
+        patchChatConnectionStatus({ phase: 'syncing' })
+        const { afterSeq, horizon } = await catchUpFromConfirmed()
+        if (!cancelled) {
+          patchChatConnectionStatus({
+            phase: Number(afterSeq) >= Number(horizon) ? 'synced' : 'connected'
+          })
+        }
+      },
+      onMemberRemoved: cid => {
+        if (cancelled || cid !== conversationId) return
+        onMemberRemovedRef.current?.(cid)
       }
     }
 

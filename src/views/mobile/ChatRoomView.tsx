@@ -19,9 +19,11 @@ import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined'
 import SearchIcon from '@mui/icons-material/Search'
 import SettingsIcon from '@mui/icons-material/Settings'
 import { useParams, useRouter } from 'next/navigation'
+import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'react-toastify'
 
 import ChatDayCalendar from '@/components/chat/ChatDayCalendar'
+import ChatLockButton, { type ChatLockButtonLabels } from '@/components/chat/ChatLockButton'
 import ConversationImportDialog, {
   type ConversationImportLabels
 } from '@/components/chat/ConversationImportDialog'
@@ -65,7 +67,7 @@ import { useGiftEffectHost } from '@/hooks/chat/use-gift-effect-host'
 import { useConversationRealtime } from '@/hooks/chat/use-conversation-realtime'
 import { onGiftCandidate } from '@/lib/chat/gift-effect-queue'
 import { getGiftSegmentFromMessage } from '@/lib/chat/gift-segment'
-import { chatApi, ChatV1HttpError } from '@/services/chat'
+import { chatApi, ChatV1HttpError, chatSocket } from '@/services/chat'
 import type { TimelineMessage } from '@/services/chat'
 import { chatErrorMessage } from '@/lib/chat/error-messages'
 import { getDisplayTimezone } from '@/lib/chat/display-timezone'
@@ -84,6 +86,7 @@ type Dict = {
     settings: string
     allConversations?: string
     calendar: { pickDate: string; confirm: string }
+    lock: ChatLockButtonLabels
     noMessagesOnDay: string
     unavailable: string
     actionSheet: {
@@ -123,7 +126,6 @@ type Dict = {
       emptyOnline?: string
       joinedFly?: string
     }
-    screenLockCountdown?: string
     errors?: Record<string, string>
   }
 }
@@ -174,6 +176,7 @@ function ChatRoomViewContent({
   onShowConversationList
 }: ChatRoomViewProps) {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const { lang } = useParams<{ lang: Locale }>()
   const [dateFilter, setDateFilter] = useState<{ fromDate?: string; toDate?: string }>({})
   const [scrollToDateKey, setScrollToDateKey] = useState<string | null>(null)
@@ -204,6 +207,18 @@ function ChatRoomViewContent({
     onMessageDeleted: messageId => {
       removeSupplementalMessage(messageId)
       setActiveMessage(current => (current?.id === messageId ? null : current))
+    },
+    onMemberRemoved: cid => {
+      toast.error(dictionary.chat.unavailable ?? '你已不在此会话')
+      if (variant === 'homeDefault') {
+        onShowConversationList?.()
+      } else {
+        router.replace(getLocalizedUrl('/chat', lang))
+      }
+      void queryClient.invalidateQueries({ queryKey: ['chat', 'conversations'] })
+      if (cid === conversationId) {
+        chatSocket.leaveConversation(conversationId)
+      }
     }
   })
   useGiftEffectHost(conversationId)
@@ -442,7 +457,7 @@ function ChatRoomViewContent({
           boxShadow: 'none'
         }}
       >
-        <Toolbar variant='dense' disableGutters sx={{ px: 1, minHeight: 48, gap: 0.5 }}>
+        <Toolbar variant='dense' disableGutters sx={{ px: 1, minHeight: 48, gap: { xs: 0, sm: 0.5 } }}>
           {showToolbarTooltip ? (
             <Tooltip
               title={
@@ -511,15 +526,20 @@ function ChatRoomViewContent({
             panelTitle={dictionary.chat.presence?.panelTitle ?? '正在此会话'}
             emptyOnlineLabel={dictionary.chat.presence?.emptyOnline ?? '暂无成员在此会话'}
           />
-          <ChatScreenLockCountdown
-            dense
-            template={dictionary.chat.screenLockCountdown ?? '{seconds}秒后锁定'}
-          />
+          <ChatScreenLockCountdown dense />
           <Box sx={{ flex: '1 1 auto', minWidth: 4 }} />
           <Box
             className='flex min-w-0 shrink-0 items-center'
-            sx={{ gap: 0.25 }}
+            // Narrow phones: slimmer buttons so the settings button stays on screen.
+            sx={{
+              gap: { xs: 0, sm: 0.25 },
+              '@media (max-width: 599.95px)': {
+                '& .MuiIconButton-root': { width: 32 },
+                '& .MuiIconButton-edgeEnd': { marginRight: 0 }
+              }
+            }}
           >
+            <ChatLockButton labels={dictionary.chat.lock} />
             <ChatDayCalendar
               compact
               days={timelineDays}

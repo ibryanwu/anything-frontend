@@ -1,28 +1,20 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Typography from '@mui/material/Typography'
 
 import { useOptionalScreenLock } from '@/components/chat/screen-lock/screen-lock-context'
-import {
-  getScreenLockRemainingSeconds,
-  getScreenLockSkewMs
-} from '@/components/chat/screen-lock/screen-lock-utils'
+import { getScreenLockRemainingSeconds } from '@/components/chat/screen-lock/screen-lock-utils'
 import { CHAT_C } from '@/components/chat/chat-color-vars'
 
 type Props = {
-  /** e.g. "{seconds}秒后锁定" */
-  template?: string
   dense?: boolean
 }
 
-export default function ChatScreenLockCountdown({
-  template = '{seconds}秒后锁定',
-  dense
-}: Props) {
+export default function ChatScreenLockCountdown({ dense }: Props) {
   const screenLockCtx = useOptionalScreenLock()
   const screenLock = screenLockCtx?.screenLock ?? null
-  const skewRef = useRef(0)
+  const skewMsRef = screenLockCtx?.skewMsRef
   const [remaining, setRemaining] = useState<number | null>(null)
 
   useEffect(() => {
@@ -32,9 +24,8 @@ export default function ChatScreenLockCountdown({
       return
     }
 
-    skewRef.current = getScreenLockSkewMs(screenLock.serverNow)
     const tick = () => {
-      setRemaining(getScreenLockRemainingSeconds(screenLock, skewRef.current))
+      setRemaining(getScreenLockRemainingSeconds(screenLock, skewMsRef?.current ?? 0))
     }
     tick()
     const timer = setInterval(tick, 1000)
@@ -45,18 +36,16 @@ export default function ChatScreenLockCountdown({
     screenLock?.status,
     screenLock?.deadlineAt,
     screenLock?.serverNow,
-    screenLock?.version
+    screenLock?.version,
+    skewMsRef
   ])
 
   if (remaining === null) return null
-
-  const text = template.replace('{seconds}', String(remaining))
 
   return (
     <Typography
       component='span'
       variant='caption'
-      title={text}
       sx={{
         flexShrink: 0,
         px: 0.5,
@@ -67,7 +56,7 @@ export default function ChatScreenLockCountdown({
         fontVariantNumeric: 'tabular-nums'
       }}
     >
-      {text}
+      {remaining}
     </Typography>
   )
 }

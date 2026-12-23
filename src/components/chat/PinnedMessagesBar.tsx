@@ -214,22 +214,13 @@ export default function PinnedMessagesBar({ items, labels, onNavigate, onUnpin }
         <Box className='min-w-0 flex-1 overflow-hidden'>
           <Typography
             key={current.id}
-            component='button'
-            type='button'
             variant='body2'
-            onClick={() => onNavigate(current.id)}
-            className='block w-full truncate text-left'
+            className='block w-full truncate'
             sx={{
-              border: 0,
-              p: 0,
-              m: 0,
-              bgcolor: 'transparent',
-              cursor: 'pointer',
               color: CHAT_C.text,
               font: 'inherit',
               fontSize: 14,
-              animation: sorted.length > 1 ? `${pinnedSlideIn} 320ms cubic-bezier(0.22, 1, 0.36, 1)` : undefined,
-              '&:hover': { textDecoration: 'underline', textUnderlineOffset: 2 }
+              animation: sorted.length > 1 ? `${pinnedSlideIn} 320ms cubic-bezier(0.22, 1, 0.36, 1)` : undefined
             }}
           >
             {currentSummary}

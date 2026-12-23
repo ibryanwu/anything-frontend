@@ -7,6 +7,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'react-toastify'
 
 import { useChatSession, chatKeys, useRenewChatSession } from '@/hooks/chat/use-chat-queries'
+import { shouldShowRenewBanner } from '@/services/chat'
 import { getChatSessionRenewWarnSeconds } from '@/lib/chat/session-renew-threshold'
 import { ChatV1HttpError } from '@/services/chat'
 import { chatErrorMessage } from '@/lib/chat/error-messages'
@@ -36,6 +37,7 @@ export default function ChatSessionRenewBanner({
 
   const show = useMemo(() => {
     if (!session) return false
+    if (!shouldShowRenewBanner()) return false
     const left = session.remainingSeconds
 
     return left > 0 && left <= warnSeconds

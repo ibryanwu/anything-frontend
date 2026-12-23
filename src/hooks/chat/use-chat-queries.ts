@@ -13,7 +13,7 @@ import {
 import { resolveAssetUrl } from '@/lib/assets/resolve-asset-url'
 import { combineEmojiLookup } from '@/lib/emoji/combined-emoji-lookup'
 
-import { chatApi, ChatV1HttpError, chatSocket, createIdempotencyKey } from '@/services/chat'
+import { chatApi, ChatV1HttpError, createIdempotencyKey } from '@/services/chat'
 import { USE_MOCK_CHAT } from '@/services/chat/config'
 import { getChatBearer, resetChatAuthExpiredFlag } from '@/services/chat/v1-client'
 import { useChatToken } from '@/lib/hooks/use-chat-token'
@@ -829,15 +829,11 @@ export function useUploadChatAvatar() {
 }
 
 export function useRenewChatSession() {
-  const { setChatToken } = useChatToken()
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: () => chatApi.renewSession(),
-    onSuccess: data => {
-      setChatToken(data.accessToken, data.expiresAt)
-      resetChatAuthExpiredFlag()
-      chatSocket.reconnect()
+    mutationFn: () => import('@/services/chat').then(m => m.renewChatSessionManual()),
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: chatKeys.session })
     }
   })

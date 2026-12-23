@@ -6,6 +6,7 @@ import { useToken } from '@/lib/hooks/use-token'
 import { useChatToken } from '@/lib/hooks/use-chat-token'
 import { loginChatV1 } from '@/services/chat/chat-auth'
 import { USE_MOCK_CHAT } from '@/services/chat/config'
+import { setChatSessionLocalExpiry } from '@/services/chat'
 import { resetChatAuthExpiredFlag } from '@/services/chat/v1-client'
 import { applySelfAvatarToQueryCache } from '@/lib/chat/patch-self-avatar-cache'
 import { resolveAvatarSrc } from '@/lib/assets/resolve-asset-url'
@@ -100,6 +101,8 @@ export const useLogin = () => {
 
       if (result.chat) {
         setChatToken(result.chat.accessToken, result.chat.expiresAt)
+        const expMs = Date.parse(result.chat.expiresAt)
+        if (!Number.isNaN(expMs)) setChatSessionLocalExpiry(expMs)
         resetChatAuthExpiredFlag()
       } else if (USE_MOCK_CHAT) {
         setChatToken(token)

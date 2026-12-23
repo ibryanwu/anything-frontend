@@ -26,24 +26,20 @@ export function useScreenLockActivity(onActivity: () => void, enabled: boolean) 
       maybeReport()
     }
 
-    let scrollTimer: ReturnType<typeof setTimeout> | null = null
-    const onScroll = () => {
-      if (scrollTimer) return
-      scrollTimer = setTimeout(() => {
-        scrollTimer = null
-        maybeReport()
-      }, 200)
-    }
-
+    // Not `scroll`: auto-scroll on incoming messages fires it too, which would keep an idle session unlocked.
     window.addEventListener('pointerdown', maybeReport, { passive: true })
+    window.addEventListener('wheel', maybeReport, { passive: true })
+    window.addEventListener('touchmove', maybeReport, { passive: true })
     window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('scroll', onScroll, { passive: true, capture: true })
+    // Dictation and some IMEs change text without a keydown.
+    window.addEventListener('input', maybeReport)
 
     return () => {
       window.removeEventListener('pointerdown', maybeReport)
+      window.removeEventListener('wheel', maybeReport)
+      window.removeEventListener('touchmove', maybeReport)
       window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('scroll', onScroll, { capture: true })
-      if (scrollTimer) clearTimeout(scrollTimer)
+      window.removeEventListener('input', maybeReport)
     }
   }, [enabled])
 }

@@ -46,12 +46,15 @@ Axios.interceptors.response.use(
       error.response.status === 401 //No Token -- Unauthorized
       //||  (error.response && error.response.status === 403) //Has Token -- Forbidden
     ) {
-      Cookies.remove(AUTH_TOKEN_KEY);
-      Cookies.remove('userEmail');
-      Cookies.remove('userName');
-      Cookies.remove('role');
       if (typeof window !== 'undefined') {
-        localStorage.removeItem(PERMISSIONS_STORAGE_KEY);
+        void import('@/services/chat').then(({ endChatSession }) => {
+          endChatSession();
+        });
+      } else {
+        Cookies.remove(AUTH_TOKEN_KEY);
+        Cookies.remove('userEmail');
+        Cookies.remove('userName');
+        Cookies.remove('role');
       }
     }
 

@@ -5,16 +5,13 @@ import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigat
 import { useQueryClient } from '@tanstack/react-query'
 
 import type { Locale } from '@configs/i18n'
-import { setChatMeInCache } from '@/lib/chat/chat-me-profile'
 import { chatErrorMessage } from '@/lib/chat/error-messages'
-import { getNormalizedPath } from '@/lib/path'
-import { useChatToken } from '@/lib/hooks/use-chat-token'
-import { useToken } from '@/lib/hooks/use-token'
 import { chatKeys } from '@/hooks/chat/use-chat-queries'
 import {
   ChatV1HttpError,
   chatApi,
   chatSocket,
+  endChatSession,
   onScreenLockSynced,
   onScreenLockUnavailable,
   onSessionLocked
@@ -29,7 +26,6 @@ import { clearChatSensitiveCache } from './clear-chat-cache'
 import ScreenLockOverlay from './ScreenLockOverlay'
 import { ScreenLockContextProvider } from './screen-lock-context'
 import {
-  isChatConversationPath,
   isScreenLockContentBlocked,
   isScreenLockIdleExpired,
   mergeScreenLockState,
@@ -58,9 +54,8 @@ export default function ScreenLockProvider({ children }: { children: React.React
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const { lang } = useParams<{ lang: Locale }>()
-  const { removeChatToken } = useChatToken()
-  const { removeToken } = useToken()
+  // Route param, not a pathname match, which breaks on a locale prefix missing from i18n.locales.
+  const { lang, conversationId } = useParams<{ lang: Locale; conversationId?: string }>()
 
   const [screenLock, setScreenLock] = useState<ScreenLockState | null>(null)
   const [uiStatus, setUiStatus] = useState<ScreenLockUiStatus>('UNKNOWN')
@@ -70,7 +65,9 @@ export default function ScreenLockProvider({ children }: { children: React.React
   const [cooldownSeconds, setCooldownSeconds] = useState(0)
   const [padRequested, setPadRequested] = useState(false)
   const [pendingConversationId, setPendingConversationId] = useState<string | null>(null)
+  const [hasEmbeddedRoom, setHasEmbeddedRoom] = useState(false)
 
+  const embeddedRoomBackRef = useRef<(() => void) | null>(null)
   const requestGenerationRef = useRef(0)
   const savedTitleRef = useRef<string | null>(null)
   const skewMsRef = useRef(0)
@@ -79,23 +76,16 @@ export default function ScreenLockProvider({ children }: { children: React.React
   const padActiveRef = useRef(false)
   const idleFlushRef = useRef(false)
   const refreshInFlightRef = useRef(false)
+  const runRestoringInFlightRef = useRef(false)
   const pendingConversationIdRef = useRef<string | null>(null)
   const conversationIdRef = useRef<string | undefined>(undefined)
-  const normalizedPathRef = useRef('')
   const listHrefRef = useRef('')
   const routerRef = useRef(router)
   screenLockRef.current = screenLock
   pendingConversationIdRef.current = pendingConversationId
   routerRef.current = router
 
-  const normalizedPath = pathname ? getNormalizedPath(pathname) : ''
-  const conversationId = useMemo(() => {
-    const match = normalizedPath.match(/^\/chat\/([^/]+)$/)
-
-    return match?.[1]
-  }, [normalizedPath])
   conversationIdRef.current = conversationId
-  normalizedPathRef.current = normalizedPath
 
   const listHref = getLocalizedUrl('/chat', lang)
   listHrefRef.current = listHref
@@ -116,7 +106,8 @@ export default function ScreenLockProvider({ children }: { children: React.React
   const applyScreenLock = useCallback((next: ScreenLockState) => {
     setScreenLock(prev => {
       const merged = mergeScreenLockState(prev, next)
-      const skew = Date.parse(merged.serverNow) - Date.now()
+      // A rejected stale snapshot must not re-base the skew: its old serverNow would push the deadline out.
+      const skew = merged === next ? Date.parse(next.serverNow) - Date.now() : skewMsRef.current
       skewMsRef.current = skew
       if (merged.status === 'LOCKED') {
         setScreenLockEventGate(true)
@@ -137,16 +128,15 @@ export default function ScreenLockProvider({ children }: { children: React.React
   }, [])
 
   const goToConversationList = useCallback(() => {
-    if (isChatConversationPath(normalizedPathRef.current)) {
+    if (conversationIdRef.current) {
       routerRef.current.replace(listHrefRef.current)
     }
   }, [])
 
   const enterPad = useCallback(
-    (options?: { clearCache?: boolean; showPad?: boolean; redirectToList?: boolean }) => {
+    (options?: { clearCache?: boolean; showPad?: boolean }) => {
       const clearCache = options?.clearCache !== false
       const showPad = options?.showPad === true
-      const redirectToList = options?.redirectToList === true
       const firstEntry = !padActiveRef.current
       padActiveRef.current = true
       setScreenLockEventGate(true)
@@ -157,7 +147,6 @@ export default function ScreenLockProvider({ children }: { children: React.React
       }
       document.title = '已锁定'
       leaveJoinedConversation()
-      if (redirectToList) goToConversationList()
       if (!firstEntry) return
 
       bumpRequestGeneration()
@@ -170,7 +159,7 @@ export default function ScreenLockProvider({ children }: { children: React.React
         /* BroadcastChannel optional */
       }
     },
-    [bumpRequestGeneration, goToConversationList, leaveJoinedConversation, queryClient]
+    [bumpRequestGeneration, leaveJoinedConversation, queryClient]
   )
 
   const restoreTitle = useCallback(() => {
@@ -194,15 +183,12 @@ export default function ScreenLockProvider({ children }: { children: React.React
       if (session.screenLock) {
         applyScreenLock(session.screenLock)
         if (session.screenLock.enabled && session.screenLock.status === 'LOCKED') {
-          enterPad({
-            redirectToList: !conversationIdRef.current,
-            showPad: Boolean(conversationIdRef.current)
-          })
+          enterPad({ showPad: Boolean(conversationIdRef.current) })
         } else if (session.screenLock.status === 'ACTIVE') {
           const skew = Date.parse(session.screenLock.serverNow) - Date.now()
           if (session.screenLock.enabled && isScreenLockIdleExpired(session.screenLock, skew)) {
             setLocalIdleLatch(true)
-            enterPad({ redirectToList: true })
+            enterPad()
           } else {
             releaseLocalLock()
             setUiStatus('ACTIVE')
@@ -230,53 +216,57 @@ export default function ScreenLockProvider({ children }: { children: React.React
     }
   }, [applyScreenLock, enterPad, queryClient, releaseLocalLock, restoreTitle])
 
-  const runRestoring = useCallback(async () => {
-    setUiStatus('RESTORING')
-    setPadError(null)
-    const pendingId = pendingConversationIdRef.current
-    releaseLocalLock()
-    await queryClient.invalidateQueries({ queryKey: chatKeys.conversations })
-    chatSocket.reconnect()
-    const joinId = pendingId ?? conversationIdRef.current
-    if (pendingId) {
-      router.push(getLocalizedUrl(`/chat/${pendingId}`, lang))
-      setPendingConversationId(null)
-    }
-    if (joinId) {
+  const runRestoring = useCallback(
+    async (options?: { fromBroadcast?: boolean }) => {
+      if (runRestoringInFlightRef.current) return
+      runRestoringInFlightRef.current = true
+      setUiStatus('RESTORING')
+      setPadError(null)
+      const pendingId = pendingConversationIdRef.current
+      releaseLocalLock()
       try {
-        await chatSocket.joinConversation(joinId)
-      } catch {
-        /* join may retry in room hook */
+        await queryClient.invalidateQueries({ queryKey: chatKeys.conversations })
+        if (pendingId) {
+          router.push(getLocalizedUrl(`/chat/${pendingId}`, lang))
+          setPendingConversationId(null)
+          try {
+            await chatSocket.joinConversation(pendingId)
+          } catch {
+            /* room hook may retry */
+          }
+        }
+        await refreshSession()
+        setUiStatus('ACTIVE')
+        restoreTitle()
+        setScreenLockEventGate(false)
+        if (!options?.fromBroadcast) {
+          try {
+            broadcastRef.current?.postMessage({ type: 'unlocked' })
+          } catch {
+            /* optional */
+          }
+        }
+      } finally {
+        runRestoringInFlightRef.current = false
       }
-    }
-    await refreshSession()
-    setUiStatus('ACTIVE')
-    restoreTitle()
-    setScreenLockEventGate(false)
-    try {
-      broadcastRef.current?.postMessage({ type: 'unlocked' })
-    } catch {
-      /* optional */
-    }
-  }, [lang, queryClient, refreshSession, releaseLocalLock, restoreTitle, router])
+    },
+    [lang, queryClient, refreshSession, releaseLocalLock, restoreTitle, router]
+  )
 
   const logout = useCallback(() => {
-    removeChatToken()
-    removeToken()
-    setChatMeInCache(queryClient, null)
-    clearChatSensitiveCache(queryClient)
-    queryClient.setQueryData(chatKeys.conversations, undefined)
     setScreenLock(null)
     setUiStatus('UNKNOWN')
     setPendingConversationId(null)
     releaseLocalLock()
     restoreTitle()
+    clearChatSensitiveCache(queryClient)
+    endChatSession({ redirect: false })
     const redirectTo = `${pathname}${searchParams?.toString() ? `?${searchParams.toString()}` : ''}`
     router.replace(`${getLocalizedUrl('/login', lang)}?redirectTo=${encodeURIComponent(redirectTo || '/zh/chat')}`)
-  }, [lang, pathname, queryClient, releaseLocalLock, removeChatToken, removeToken, restoreTitle, router, searchParams])
+  }, [lang, pathname, queryClient, releaseLocalLock, restoreTitle, router, searchParams])
 
   const lockNow = useCallback(async () => {
-    enterPad({ redirectToList: true })
+    enterPad()
     setLocalIdleLatch(true)
     try {
       const res = await chatApi.screenLock()
@@ -296,7 +286,7 @@ export default function ScreenLockProvider({ children }: { children: React.React
         return { ...old, screenLock: res.screenLock }
       })
       if (res.screenLock.status === 'LOCKED') {
-        enterPad({ redirectToList: true })
+        enterPad()
       }
 
       return res.screenLock
@@ -339,7 +329,18 @@ export default function ScreenLockProvider({ children }: { children: React.React
     setPadRequested(false)
     setPendingConversationId(null)
     goToConversationList()
+    embeddedRoomBackRef.current?.()
   }, [goToConversationList])
+
+  const registerEmbeddedRoom = useCallback((backToList: () => void) => {
+    embeddedRoomBackRef.current = backToList
+    setHasEmbeddedRoom(true)
+
+    return () => {
+      embeddedRoomBackRef.current = null
+      setHasEmbeddedRoom(false)
+    }
+  }, [])
 
   const reportActivity = useCallback(async () => {
     if (!screenLock?.enabled || screenLock.status !== 'ACTIVE') return
@@ -352,7 +353,7 @@ export default function ScreenLockProvider({ children }: { children: React.React
     } catch (err) {
       const { code } = errorFromUnknown(err)
       if (code === 'SESSION_LOCKED') {
-        enterPad({ showPad: true, redirectToList: true })
+        enterPad({ showPad: true })
         void refreshSession()
       }
     }
@@ -399,7 +400,7 @@ export default function ScreenLockProvider({ children }: { children: React.React
 
         return next
       })
-      enterPad({ redirectToList: true })
+      enterPad()
     },
     [enterPad]
   )
@@ -417,6 +418,12 @@ export default function ScreenLockProvider({ children }: { children: React.React
     },
     [runRestoring]
   )
+
+  // A KeyPad requested on one page must not follow the user (e.g. browser back to the list).
+  useEffect(() => {
+    setPadRequested(false)
+    setPendingConversationId(null)
+  }, [pathname])
 
   useEffect(() => {
     if (cooldownSeconds <= 0) return
@@ -437,7 +444,7 @@ export default function ScreenLockProvider({ children }: { children: React.React
       if (idleFlushRef.current) return
       idleFlushRef.current = true
       setLocalIdleLatch(true)
-      enterPad({ redirectToList: true })
+      enterPad()
       void refreshSession()
     }, 1000)
 
@@ -449,8 +456,8 @@ export default function ScreenLockProvider({ children }: { children: React.React
     const channel = new BroadcastChannel(BROADCAST_CHANNEL)
     broadcastRef.current = channel
     channel.onmessage = (ev: MessageEvent<{ type?: string }>) => {
-      if (ev.data?.type === 'locked') enterPad({ clearCache: false, redirectToList: true })
-      if (ev.data?.type === 'unlocked') void runRestoring()
+      if (ev.data?.type === 'locked') enterPad({ clearCache: false })
+      if (ev.data?.type === 'unlocked') void runRestoring({ fromBroadcast: true })
     }
 
     return () => {
@@ -483,7 +490,7 @@ export default function ScreenLockProvider({ children }: { children: React.React
     if (USE_MOCK_CHAT) return
 
     const offLocked = onSessionLocked(() => {
-      enterPad({ showPad: true, redirectToList: true })
+      enterPad({ showPad: true })
       void refreshSession()
     })
     const offUnavailable = onScreenLockUnavailable(() => {
@@ -519,7 +526,7 @@ export default function ScreenLockProvider({ children }: { children: React.React
   const showOverlay =
     unavailable ||
     uiStatus === 'RESTORING' ||
-    (Boolean(screenLock?.enabled) && locked && (onConversationRoute || padRequested))
+    (Boolean(screenLock?.enabled) && locked && (onConversationRoute || hasEmbeddedRoom || padRequested))
 
   const overlayVariant = unavailable
     ? 'unavailable'
@@ -532,6 +539,7 @@ export default function ScreenLockProvider({ children }: { children: React.React
   const contextValue = useMemo(
     () => ({
       screenLock,
+      skewMsRef,
       uiStatus,
       isOverlayVisible,
       contentAccessible,
@@ -543,7 +551,8 @@ export default function ScreenLockProvider({ children }: { children: React.React
       applyScreenLock,
       logout,
       requestEnterConversation,
-      requestUnlock
+      requestUnlock,
+      registerEmbeddedRoom
     }),
     [
       applyScreenLock,
@@ -553,6 +562,7 @@ export default function ScreenLockProvider({ children }: { children: React.React
       lockNow,
       logout,
       refreshSession,
+      registerEmbeddedRoom,
       requestEnterConversation,
       requestUnlock,
       screenLock,

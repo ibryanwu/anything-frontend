@@ -67,7 +67,7 @@ const MOCK_GIFT_CATALOG: GiftCatalogItem[] = [
 
 const delay = (ms = 200) => new Promise(resolve => setTimeout(resolve, ms))
 
-const MOCK_IDLE_SECONDS = 180
+const MOCK_IDLE_SECONDS = 90
 let mockScreenPin: string | null = null
 let mockScreenStatus: ScreenLockState['status'] = 'ACTIVE'
 let mockScreenVersion = 1

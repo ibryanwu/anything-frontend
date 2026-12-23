@@ -44,5 +44,20 @@ export const mockChatSocket: ChatSocket = {
   leaveConversation(conversationId) {
     if (activeConv === conversationId) activeConv = null
     resetConversationPresence(conversationId)
+  },
+  async rebuild() {
+    await this.reconnect()
+  },
+  pauseConversationPresence() {
+    if (activeConv) {
+      resetConversationPresence(activeConv)
+      activeConv = null
+    }
+  },
+  resumeConversationPresence() {
+    /* mock stays "connected" */
+  },
+  getDesiredConversationId() {
+    return activeConv
   }
 }

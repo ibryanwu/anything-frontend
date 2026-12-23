@@ -227,9 +227,11 @@ export default function SettingsSecurityView({ dictionary }: { dictionary: Dicti
           <Typography variant='subtitle1' className='mb-1 font-semibold'>
             {s.screenLockPin}
           </Typography>
-          <Typography variant='body2' color='text.secondary' sx={{ mb: 2 }}>
-            {s.screenLockDesc}
-          </Typography>
+          {idleSeconds ? (
+            <Typography variant='body2' color='text.secondary' sx={{ mb: 2 }}>
+              {s.screenLockDesc.replace('{seconds}', String(idleSeconds))}
+            </Typography>
+          ) : null}
           <Typography variant='body2' sx={{ mb: 2 }}>
             {pinConfigured
               ? idleSeconds

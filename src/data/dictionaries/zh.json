@@ -52,12 +52,18 @@
       "emptyOnline": "暂无成员在此会话",
       "joinedFly": "{name} 来了"
     },
-    "screenLockCountdown": "{seconds}秒后锁定",
     "screenLockListHint": "已锁定，进入会话需输入 PIN",
     "screenLockBackToList": "返回会话列表",
     "calendar": {
       "pickDate": "选择日期",
       "confirm": "定位"
+    },
+    "lock": {
+      "button": "锁定",
+      "confirmTitle": "锁定屏幕",
+      "confirmText": "确定立即锁定吗？解锁需输入 PIN。",
+      "confirm": "锁定",
+      "cancel": "取消"
     },
     "pinnedBar": {
       "expand": "展开置顶",
@@ -196,7 +202,7 @@
     "passwordSameAsOld": "新密码不能与当前密码相同",
     "loginHistory": "登录记录",
     "screenLockPin": "屏锁 PIN",
-    "screenLockDesc": "空闲 3 分钟无操作后将锁定聊天界面（以服务端 idleSeconds 为准）",
+    "screenLockDesc": "空闲 {seconds} 秒无操作后将锁定聊天界面",
     "screenLockNotSet": "未设置",
     "screenLockEnabled": "已开启",
     "screenLockIdleTemplate": "空闲 {seconds} 秒后锁定",

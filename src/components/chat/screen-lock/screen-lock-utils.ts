@@ -31,11 +31,6 @@ export function screenLockFromSessionEvent(
   }
 }
 
-/** Skew frozen at sync time: Date.parse(serverNow) - localNow. Do not recompute each tick. */
-export function getScreenLockSkewMs(serverNow: string, localNowMs = Date.now()): number {
-  return Date.parse(serverNow) - localNowMs
-}
-
 /**
  * Remaining idle seconds until lock.
  * `skewMs` must be the value captured when this screenLock snapshot was applied.
@@ -61,11 +56,6 @@ export function isScreenLockIdleExpired(
   const remaining = getScreenLockRemainingSeconds(screenLock, skewMs, localNowMs)
 
   return remaining !== null && remaining <= 0
-}
-
-/** `/chat/:conversationId` — list route `/chat` is excluded. */
-export function isChatConversationPath(normalizedPath: string): boolean {
-  return /^\/chat\/[^/]+$/.test(normalizedPath)
 }
 
 export function isScreenLockContentBlocked(options: {

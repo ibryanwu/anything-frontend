@@ -17,8 +17,8 @@ export function useChatToken() {
   return {
     setChatToken(accessToken: string, expiresAt?: string) {
       const expiresDays = expiresAt
-        ? Math.max(1 / 24, (new Date(expiresAt).getTime() - Date.now()) / 86400000)
-        : 1 / 24
+        ? Math.max(1 / 1440, (new Date(expiresAt).getTime() - Date.now()) / 86400000)
+        : 1 / 1440
       Cookies.set(CHAT_ACCESS_TOKEN_KEY, accessToken, cookieOpts(expiresDays))
       if (expiresAt) Cookies.set(CHAT_EXPIRES_AT_KEY, expiresAt, cookieOpts(expiresDays))
     },

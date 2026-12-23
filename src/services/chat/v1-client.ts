@@ -11,7 +11,7 @@ return v.toString(16)
   })
 }
 
-import { CHAT_ACCESS_TOKEN_KEY, AUTH_TOKEN_KEY } from '@/lib/constants'
+import { CHAT_ACCESS_TOKEN_KEY, CHAT_EXPIRES_AT_KEY, AUTH_TOKEN_KEY } from '@/lib/constants'
 import { CHAT_API_ORIGIN, USE_MOCK_CHAT } from './config'
 import type { ChatV1ApiError, ScreenLockState } from './types'
 
@@ -108,6 +108,50 @@ export function getChatBearer(): string | undefined {
   if (USE_MOCK_CHAT) return Cookies.get(AUTH_TOKEN_KEY)
 
   return undefined
+}
+
+function jwtExpMs(token: string): number | null {
+  try {
+    const part = token.split('.')[1]
+    if (!part) return null
+    const payload = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/'))) as { exp?: number }
+    if (typeof payload.exp !== 'number') return null
+
+    return payload.exp * 1000
+  } catch {
+    return null
+  }
+}
+
+/** Local expiry for chat JWT (cookie `chat_expires_at`, else JWT `exp`). */
+export function getChatTokenExpiresAtMs(): number | null {
+  const raw = Cookies.get(CHAT_EXPIRES_AT_KEY)
+  if (raw) {
+    const ms = Date.parse(raw)
+    if (!Number.isNaN(ms)) return ms
+  }
+  const token = Cookies.get(CHAT_ACCESS_TOKEN_KEY)
+  if (!token) return null
+
+  return jwtExpMs(token)
+}
+
+export function isChatTokenExpired(nowMs = Date.now()): boolean {
+  const token = getChatBearer()
+  if (!token) return true
+  if (USE_MOCK_CHAT && !Cookies.get(CHAT_ACCESS_TOKEN_KEY)) return false
+
+  const exp = getChatTokenExpiresAtMs()
+  if (exp == null) return false
+
+  return nowMs >= exp
+}
+
+/** Bearer only when present and not past local expiry (refresh rejects expired tokens). */
+export function getUsableChatBearer(): string | undefined {
+  if (isChatTokenExpired()) return undefined
+
+  return getChatBearer()
 }
 
 export function createIdempotencyKey(): string {

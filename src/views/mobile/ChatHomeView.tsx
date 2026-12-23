@@ -74,7 +74,20 @@ export default function ChatHomeView({ dictionary }: { dictionary: Dictionary })
     router.push(getLocalizedUrl(`/chat/${id}`, lang))
   }
 
-  if (!showList && defaultId && defaultReady && !contentLocked) {
+  // Locking must not move the user: a room already on screen stays under the KeyPad,
+  // but arriving on this page while locked still lands on the list.
+  const [roomOpened, setRoomOpened] = useState(false)
+  const showDefaultRoom = Boolean(!showList && defaultId && defaultReady && (!contentLocked || roomOpened))
+  const registerEmbeddedRoom = screenLock?.registerEmbeddedRoom
+
+  useEffect(() => {
+    setRoomOpened(showDefaultRoom)
+    if (!showDefaultRoom) return
+
+    return registerEmbeddedRoom?.(() => setShowList(true))
+  }, [showDefaultRoom, registerEmbeddedRoom])
+
+  if (showDefaultRoom && defaultId) {
     return (
       <ChatRoomView
         conversationId={defaultId}

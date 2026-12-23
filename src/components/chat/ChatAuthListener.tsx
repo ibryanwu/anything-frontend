@@ -1,13 +1,19 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useQueryClient } from '@tanstack/react-query'
 
-import { onChatAuthExpired } from '@/services/chat'
+import {
+  endChatSession,
+  initChatSessionLifecycle,
+  onChatAuthExpired,
+  registerChatLogoutNavigate,
+  registerChatSessionQueryClient,
+  stopChatSessionLifecycle
+} from '@/services/chat'
 import { USE_MOCK_CHAT } from '@/services/chat/config'
-import { getChatBearer, resetChatAuthExpiredFlag } from '@/services/chat/v1-client'
-import { useChatToken } from '@/lib/hooks/use-chat-token'
-import { useToken } from '@/lib/hooks/use-token'
+import { getUsableChatBearer, resetChatAuthExpiredFlag } from '@/services/chat/v1-client'
 import { getNormalizedPath } from '@/lib/path'
 import type { Locale } from '@configs/i18n'
 import { getLocalizedUrl } from '@/utils/i18n'
@@ -19,20 +25,31 @@ export default function ChatAuthListener() {
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const { lang } = useParams<{ lang: Locale }>()
-  const { removeChatToken } = useChatToken()
-  const { removeToken } = useToken()
+  const queryClient = useQueryClient()
   const redirectingRef = useRef(false)
 
-  const goLogin = () => {
+  const goLogin = useCallback(() => {
     if (redirectingRef.current) return
     redirectingRef.current = true
-    removeChatToken()
-    removeToken()
+    endChatSession({ redirect: false })
     const normalized = pathname ? getNormalizedPath(pathname) : '/chat'
-    const redirectTo = `${pathname}${searchParams?.toString() ? `?${searchParams.toString()}` : ''}` || normalized
+    const redirectTo =
+      `${pathname}${searchParams?.toString() ? `?${searchParams.toString()}` : ''}` || normalized
     const loginUrl = `${getLocalizedUrl('/login', lang)}?redirectTo=${encodeURIComponent(redirectTo || '/zh/chat')}`
     router.replace(loginUrl)
-  }
+  }, [lang, pathname, router, searchParams])
+
+  useEffect(() => {
+    if (USE_MOCK_CHAT) return
+
+    registerChatLogoutNavigate(goLogin)
+    registerChatSessionQueryClient(queryClient)
+    initChatSessionLifecycle()
+
+    return () => {
+      stopChatSessionLifecycle()
+    }
+  }, [goLogin, queryClient])
 
   useEffect(() => {
     if (USE_MOCK_CHAT) return
@@ -40,11 +57,10 @@ export default function ChatAuthListener() {
     const normalized = pathname ? getNormalizedPath(pathname) : ''
     const isPublic = PUBLIC_ROUTES.has(normalized)
 
-    if (!isPublic && !getChatBearer()) {
+    if (!isPublic && !getUsableChatBearer()) {
       goLogin()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- check when route changes
-  }, [pathname, lang])
+  }, [pathname, lang, goLogin])
 
   useEffect(() => {
     if (USE_MOCK_CHAT) return
@@ -56,11 +72,10 @@ export default function ChatAuthListener() {
     return () => {
       offAuth()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- stable goLogin per mount
-  }, [lang])
+  }, [goLogin])
 
   useEffect(() => {
-    if (getChatBearer()) {
+    if (getUsableChatBearer()) {
       resetChatAuthExpiredFlag()
       redirectingRef.current = false
     }

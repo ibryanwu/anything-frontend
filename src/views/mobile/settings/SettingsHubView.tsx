@@ -16,18 +16,17 @@ import PhotoCameraIcon from '@mui/icons-material/PhotoCamera'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import { useParams, useRouter } from 'next/navigation'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { toast } from 'react-toastify'
 
 import { APP_VERSION } from '../../../../config/config'
 import { useToken } from '@/lib/hooks/use-token'
 import { resolveAvatarSrc } from '@/lib/assets/resolve-asset-url'
+import { ChatV1HttpError, endChatSession } from '@/services/chat'
 import { useUploadChatAvatar, useChatSession, useChatMe } from '@/hooks/chat/use-chat-queries'
-import { setChatMeInCache } from '@/lib/chat/chat-me-profile'
 import { isChatAdmin } from '@/lib/chat/is-chat-admin'
 import { canManageGifts } from '@/lib/chat/can-manage-gifts'
 import { permissionsAtomS } from '@/stores/atom'
-import { ChatV1HttpError } from '@/services/chat'
 import { chatErrorMessage } from '@/lib/chat/error-messages'
 import client from '@/rest/client'
 import type { Locale } from '@configs/i18n'
@@ -67,11 +66,10 @@ const categoryTitle = (s: Dictionary['settings'], key: CategoryKey): string => {
 }
 
 export default function SettingsHubView({ dictionary }: { dictionary: Dictionary }) {
-  const { getToken, removeToken } = useToken()
+  const { getToken } = useToken()
   const { userName, userEmail } = getToken()
   const router = useRouter()
   const { lang } = useParams<{ lang: Locale }>()
-  const queryClient = useQueryClient()
   const uploadAvatar = useUploadChatAvatar()
   const { data: session } = useChatSession({ refetchInterval: 30_000 })
   const { data: chatMe } = useChatMe()
@@ -183,8 +181,7 @@ export default function SettingsHubView({ dictionary }: { dictionary: Dictionary
           variant='outlined'
           color='error'
           onClick={() => {
-            removeToken()
-            setChatMeInCache(queryClient, null)
+            endChatSession({ redirect: false })
             router.replace(getLocalizedUrl('/login', lang))
           }}
         >
