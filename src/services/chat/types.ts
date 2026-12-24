@@ -173,6 +173,8 @@ export type TimelineMessage = {
   /** Gift send retry (client-only) */
   _clientGiftCode?: string
   _clientSendKeys?: { clientMessageId: string; idempotencyKey: string }
+  /** Self-sent LIVE in a two-member conversation; null/omit = do not show receipt. */
+  peerRead?: boolean | null
 }
 
 export type TimelinePageInfo = {
@@ -188,6 +190,8 @@ export type ListTimelineMessagesParams = {
   limit?: number
   direction?: 'older' | 'newer'
   cursor?: string
+  /** Mutually exclusive with cursor and date/participant filters. */
+  around?: 'firstUnread'
   snapshotToken?: string | null
   fromDate?: string
   toDate?: string
@@ -195,6 +199,20 @@ export type ListTimelineMessagesParams = {
   participantId?: string
   action?: MessageAction
   status?: string
+}
+
+export type ConversationReadState = {
+  myLastReadTimelineSeq: string
+  peerLastReadTimelineSeq: string | null
+  firstUnreadMessageId: string | null
+  firstUnreadTimelineSeq: string | null
+  unreadCount: number
+}
+
+export type MarkConversationReadResult = {
+  conversationId: string
+  myLastReadTimelineSeq: string
+  advanced: boolean
 }
 
 export type ListMarkedMessagesParams = {
@@ -228,6 +246,7 @@ export type TimelineMessagesPage = {
   items: TimelineMessage[]
   pageInfo: TimelinePageInfo
   snapshotToken?: string | null
+  readState?: ConversationReadState
 }
 
 export type MessageContextParams = {
@@ -245,6 +264,7 @@ export type MessageContextPage = {
   items: TimelineMessage[]
   pageInfo: TimelinePageInfo
   snapshotToken?: string | null
+  readState?: ConversationReadState
 }
 
 export type SearchMessagesParams = {
@@ -302,6 +322,7 @@ export type MessageSyncItem = {
   timePrecision: TimePrecision
   dateKey: string
   quote?: MessageQuote | null
+  peerRead?: boolean | null
 }
 
 export type MessageSyncPage = {
@@ -312,6 +333,17 @@ export type MessageSyncPage = {
     hasMore: boolean
     syncHorizonSeq: string
   }
+  readState?: ConversationReadState
+}
+
+/** Latest undeleted message summary on GET /conversations */
+export type ConversationLastMessage = {
+  id: string
+  timelineSeq: string
+  originType: MessageOriginType
+  bodyPreview: string
+  sentAt: string
+  sender: MessageSender
 }
 
 export type SendLiveMessageInput = {
@@ -362,8 +394,8 @@ export type ConversationListItem = {
   id: string
   title: string
   avatarUrl?: string | null
-  lastMessage?: string | null
-  /** Prefer when present; mock / legacy list field. */
+  lastMessage?: ConversationLastMessage | null
+  /** Legacy mock field; prefer lastMessage.sentAt / lastSentAt. */
   lastMessageAt?: string | null
   /** API list/detail: last undeleted message time (`last_sent_at`). */
   lastSentAt?: string | null
@@ -658,6 +690,10 @@ export type ChatV1Api = {
   createConversation: (input: CreateConversationInput) => Promise<ConversationDetail>
   deleteConversation: (id: string) => Promise<void>
   getConversation: (id: string) => Promise<ConversationDetail>
+  markConversationRead: (
+    conversationId: string,
+    lastReadTimelineSeq: string
+  ) => Promise<MarkConversationReadResult>
   listMessages: (params: ListTimelineMessagesParams) => Promise<TimelineMessagesPage>
   searchMessages: (params: SearchMessagesParams) => Promise<SearchMessagesPage>
   getMessageContext: (params: MessageContextParams) => Promise<MessageContextPage>
@@ -741,10 +777,20 @@ export type ChatV1Api = {
   ) => Promise<ConfirmImportBatchResult>
 }
 
+export type ConversationReadEventPayload = {
+  userId: string
+  lastReadTimelineSeq: string
+}
+
 export type ChatSocketHandlers = {
   /** Raw sync-shaped payload from WS; enrich in the hook. */
   onSyncItem?: (item: MessageSyncItem, memberParticipantId: string | null) => void
   onTimelineUpdated?: (conversationId: string, upToSeq: string) => void
+  onConversationRead?: (
+    conversationId: string,
+    read: ConversationReadEventPayload,
+    eventId?: string
+  ) => void
   /** Soft-deleted message; remove from local timeline by id. */
   onMessageDeleted?: (conversationId: string, messageId: string, eventId?: string) => void
   onSessionLocked?: (session: ScreenLockSessionEventPayload) => void

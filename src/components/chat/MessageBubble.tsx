@@ -43,6 +43,7 @@ type Props = {
   onGiftReplay?: (message: TimelineMessage) => void
   onQuoteClick?: (message: TimelineMessage) => void
   quoteUnavailableLabel?: string
+  peerReadLabel?: { read: string; unread: string }
   emojiLookup?: (emojiKey: string) => string | null
   onEmojiDictionaryStale?: (version: string) => void
 }
@@ -90,6 +91,7 @@ export default function MessageBubble({
   onGiftReplay,
   onQuoteClick,
   quoteUnavailableLabel,
+  peerReadLabel,
   emojiLookup,
   onEmojiDictionaryStale
 }: Props) {
@@ -98,6 +100,11 @@ export default function MessageBubble({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const showAvatar = groupMeta.isLastInGroup
   const showFooter = groupMeta.isLastInGroup
+  const showPeerRead =
+    mine &&
+    message.originType === 'LIVE' &&
+    !message._clientPending &&
+    (message.peerRead === true || message.peerRead === false)
   const showAnnotationIcons =
     message.annotations.pinned ||
     message.annotations.favorited ||
@@ -306,6 +313,14 @@ export default function MessageBubble({
               >
                 {timeLabel}
               </Typography>
+              {showPeerRead && peerReadLabel ? (
+                <Typography
+                  variant='caption'
+                  sx={{ color: CHAT_C.textMuted, fontSize: CHAT_UI.metaFontSize }}
+                >
+                  {message.peerRead ? peerReadLabel.read : peerReadLabel.unread}
+                </Typography>
+              ) : null}
             </>
           ) : null}
           <MessageAnnotationsBar

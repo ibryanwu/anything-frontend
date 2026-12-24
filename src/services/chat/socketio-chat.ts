@@ -156,6 +156,20 @@ function handleChatEvent(payload: Record<string, unknown>) {
     return
   }
 
+  if (type === 'conversation.read' && payload.read) {
+    const read = payload.read as { userId?: string; lastReadTimelineSeq?: string }
+    const userId = String(read.userId ?? '')
+    const lastReadTimelineSeq = String(read.lastReadTimelineSeq ?? '')
+    if (convId && userId && lastReadTimelineSeq) {
+      const eventId = payload.eventId != null ? String(payload.eventId) : undefined
+      forEachSubscriber(h =>
+        h.onConversationRead?.(convId, { userId, lastReadTimelineSeq }, eventId)
+      )
+    }
+
+    return
+  }
+
   if (type === 'member.updated' && payload.member) {
     const member = payload.member as { userId?: string; action?: string }
     const selfId = readChatMeProfile()?.id

@@ -7,6 +7,7 @@ import Button from '@mui/material/Button'
 import type { SxProps, Theme } from '@mui/material/styles'
 
 import DayDivider from './DayDivider'
+import UnreadDivider from './UnreadDivider'
 import MessageBubble from './MessageBubble'
 import NewMessagesChip from './NewMessagesChip'
 import type { MessageStatusDefinition, TimelineMessage } from '@/services/chat'
@@ -48,6 +49,17 @@ type Props = {
   onEmojiDictionaryStale?: (version: string) => void
   /** Override / extend the list shell (e.g. clear wallpaper for a parent background). */
   shellSx?: SxProps<Theme>
+  unreadDividerBeforeMessageId?: string | null
+  unreadDividerLabel?: string
+  /** When false, first paint does not jump to the sticky edge (e.g. open at first unread). */
+  stickToEdgeOnFirstPaint?: boolean
+  onMessageVisible?: (messageId: string) => void
+  markReadObserving?: boolean
+  hasNewer?: boolean
+  loadingNewer?: boolean
+  onLoadNewer?: () => void
+  loadNewerLabel?: string
+  peerReadLabel?: { read: string; unread: string }
 }
 
 export default function MessageList({
@@ -72,7 +84,17 @@ export default function MessageList({
   onScrolledToDate,
   emojiLookup,
   onEmojiDictionaryStale,
-  shellSx
+  shellSx,
+  unreadDividerBeforeMessageId,
+  unreadDividerLabel = '以下是未读消息',
+  stickToEdgeOnFirstPaint = true,
+  onMessageVisible,
+  markReadObserving = false,
+  hasNewer,
+  loadingNewer,
+  onLoadNewer,
+  loadNewerLabel = '更新消息',
+  peerReadLabel
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -138,18 +160,49 @@ export default function MessageList({
   const groupMeta = useMemo(() => buildMessageGroupMeta(messages), [messages])
 
   const rows = useMemo(() => {
-    const out: Array<{ kind: 'day'; dateKey: string; label: string } | { kind: 'msg'; message: TimelineMessage }> = []
+    const out: Array<
+      | { kind: 'day'; dateKey: string; label: string }
+      | { kind: 'unread'; key: string }
+      | { kind: 'msg'; message: TimelineMessage }
+    > = []
     let lastDay: string | null = null
     for (const m of messages) {
       if (m.dateKey !== lastDay) {
         lastDay = m.dateKey
         out.push({ kind: 'day', dateKey: m.dateKey, label: formatDayLabel(m.dateKey) })
       }
+      if (unreadDividerBeforeMessageId && m.id === unreadDividerBeforeMessageId) {
+        out.push({ kind: 'unread', key: `unread-${m.id}` })
+      }
       out.push({ kind: 'msg', message: m })
     }
 
     return out
-  }, [messages])
+  }, [messages, unreadDividerBeforeMessageId])
+
+  useEffect(() => {
+    if (!markReadObserving || !onMessageVisible) return
+    const root = scrollRef.current
+    if (!root || typeof IntersectionObserver === 'undefined') return
+
+    const observer = new IntersectionObserver(
+      entries => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting || entry.intersectionRatio < 0.45) continue
+          const id = entry.target.id.replace(/^msg-/, '')
+          if (id) onMessageVisible(id)
+        }
+      },
+      { root, threshold: [0.45, 0.6, 0.9] }
+    )
+
+    for (const m of messages) {
+      const el = document.getElementById(`msg-${m.id}`)
+      if (el) observer.observe(el)
+    }
+
+    return () => observer.disconnect()
+  }, [markReadObserving, messages, onMessageVisible])
 
   const isNearStickyEdge = useCallback(() => {
     const el = scrollRef.current
@@ -227,7 +280,7 @@ export default function MessageList({
 
   useLayoutEffect(() => {
     if (loading || scrollToMessageId || scrollToDateKey) return
-    if (!pendingInitialEdgeRef.current || messages.length === 0) return
+    if (!stickToEdgeOnFirstPaint || !pendingInitialEdgeRef.current || messages.length === 0) return
 
     const el = scrollRef.current
     if (!el) return
@@ -250,7 +303,15 @@ export default function MessageList({
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [loading, messages, messages.length, newestFirst, scrollToMessageId, scrollToDateKey])
+  }, [
+    loading,
+    messages,
+    messages.length,
+    newestFirst,
+    scrollToMessageId,
+    scrollToDateKey,
+    stickToEdgeOnFirstPaint
+  ])
 
   useLayoutEffect(() => {
     if (scrollToMessageId || scrollToDateKey) return
@@ -333,6 +394,20 @@ export default function MessageList({
 
   const shell = { ...messageListShellSx, ...shellSx } as typeof messageListShellSx
 
+  const loadNewerButton =
+    hasNewer ? (
+      <Box key='newer' className='flex justify-center py-2'>
+        <Button
+          size='small'
+          disabled={loadingNewer}
+          onClick={() => onLoadNewer?.()}
+          sx={{ color: CHAT_C.textSecondary }}
+        >
+          {loadingNewer ? '加载中…' : loadNewerLabel}
+        </Button>
+      </Box>
+    ) : null
+
   const loadOlderButton =
     hasMore ? (
       <Box key='older' className='flex justify-center py-2'>
@@ -365,10 +440,15 @@ export default function MessageList({
       >
         <Box ref={contentRef} component='div' className='flex flex-col'>
           {newestFirst ? null : loadOlderButton}
-          {rows.map(row =>
-            row.kind === 'day' ? (
-              <DayDivider key={`d-${row.dateKey}`} dateKey={row.dateKey} label={row.label} />
-            ) : (
+          {rows.map(row => {
+            if (row.kind === 'day') {
+              return <DayDivider key={`d-${row.dateKey}`} dateKey={row.dateKey} label={row.label} />
+            }
+            if (row.kind === 'unread') {
+              return <UnreadDivider key={row.key} label={unreadDividerLabel} />
+            }
+
+            return (
               <MessageBubble
                 key={row.message.id || row.message.timelineSeq}
                 message={row.message}
@@ -383,12 +463,14 @@ export default function MessageList({
                 onGiftReplay={onGiftReplay}
                 onQuoteClick={onQuoteClick}
                 quoteUnavailableLabel={quoteUnavailableLabel}
+                peerReadLabel={peerReadLabel}
                 emojiLookup={emojiLookup}
                 onEmojiDictionaryStale={onEmojiDictionaryStale}
               />
             )
-          )}
+          })}
           {newestFirst ? loadOlderButton : null}
+          {!newestFirst ? loadNewerButton : null}
           <div key='end' ref={endRef} />
         </Box>
       </Box>

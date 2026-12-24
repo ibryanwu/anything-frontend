@@ -41,7 +41,8 @@ import type {
   GiftPublishRequest,
   GiftUploadUrlRequest,
   GiftUploadUrlResponse,
-  SetGiftSendableRequest
+  SetGiftSendableRequest,
+  MarkConversationReadResult
 } from './types'
 import { getDisplayTimezone } from '@/lib/chat/display-timezone'
 import { normalizeMessageComment, normalizeMessageComments } from '@/lib/chat/normalize-message-comment'
@@ -74,6 +75,12 @@ return Array.isArray(data) ? data : data.items
 
   async getConversation(id) {
     return chatV1Get<ConversationDetail>(`/conversations/${id}`)
+  },
+
+  async markConversationRead(conversationId, lastReadTimelineSeq) {
+    return chatV1Post<MarkConversationReadResult>(`/conversations/${conversationId}/read`, {
+      lastReadTimelineSeq
+    })
   },
 
   async listMessages(params: ListTimelineMessagesParams) {

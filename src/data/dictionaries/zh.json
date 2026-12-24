@@ -33,6 +33,14 @@
     "typing": "对方正在输入…",
     "yesterday": "昨天",
     "unread": "未读",
+    "read": {
+      "unreadDivider": "以下是未读消息",
+      "unreadDividerDone": "未读消息已全部看完",
+      "unreadRemaining": "还有 {count} 条未读",
+      "peerRead": "已读",
+      "peerUnread": "未读",
+      "loadNewer": "更新消息"
+    },
     "settings": "设置",
     "allConversations": "全部会话",
     "unavailable": "聊天服务暂不可用，请稍后重试",

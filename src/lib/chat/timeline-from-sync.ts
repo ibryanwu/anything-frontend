@@ -59,6 +59,7 @@ export function syncItemToTimeline(
       statuses: [],
       commentCount: 0
     },
-    ...(item.quote !== undefined ? { quote: item.quote } : {})
+    ...(item.quote !== undefined ? { quote: item.quote } : {}),
+    ...(item.peerRead !== undefined ? { peerRead: item.peerRead } : {})
   }
 }

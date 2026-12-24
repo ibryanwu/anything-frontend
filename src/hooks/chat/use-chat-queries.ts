@@ -108,15 +108,22 @@ export function useDeleteConversation() {
 export type TimelineFilter = {
   fromDate?: string
   toDate?: string
+  /** Classic chat: open window around first unread (mutually exclusive with date filter). */
+  openAroundFirstUnread?: boolean
 }
+
+export type TimelinePageParam =
+  | undefined
+  | { cursor: string; direction: 'older' | 'newer' }
 
 export function useTimelineMessages(conversationId: string, filter: TimelineFilter = {}) {
   const displayTimezone = getDisplayTimezone()
-  const filterKey = `${displayTimezone}:${filter.fromDate ?? ''}:${filter.toDate ?? ''}`
+  const aroundFlag = filter.openAroundFirstUnread ? 'around-first-unread' : ''
+  const filterKey = `${displayTimezone}:${filter.fromDate ?? ''}:${filter.toDate ?? ''}:${aroundFlag}`
 
   return useInfiniteQuery({
     queryKey: chatKeys.timeline(conversationId, filterKey),
-    initialPageParam: undefined as string | undefined,
+    initialPageParam: undefined as TimelinePageParam,
     queryFn: async ({ pageParam }) => {
       const params: ListTimelineMessagesParams = {
         conversationId,
@@ -125,17 +132,119 @@ export function useTimelineMessages(conversationId: string, filter: TimelineFilt
         fromDate: filter.fromDate,
         toDate: filter.toDate
       }
-      if (pageParam) {
-        params.cursor = pageParam
-        params.direction = 'older'
+      if (pageParam && typeof pageParam === 'object') {
+        params.cursor = pageParam.cursor
+        params.direction = pageParam.direction
+      } else if (!pageParam && filter.openAroundFirstUnread) {
+        params.around = 'firstUnread'
       }
       const page = await chatApi.listMessages(params)
-      
-return page
+
+      return page
     },
-    getNextPageParam: lastPage =>
-      lastPage.pageInfo.hasOlder && lastPage.pageInfo.olderCursor ? lastPage.pageInfo.olderCursor : undefined,
+    getNextPageParam: lastPage => {
+      const cursor = lastPage.pageInfo.olderCursor
+      if (lastPage.pageInfo.hasOlder && cursor) {
+        return { cursor, direction: 'older' as const }
+      }
+
+      return undefined
+    },
+    getPreviousPageParam: firstPage => {
+      const cursor = firstPage.pageInfo.newerCursor
+      if (firstPage.pageInfo.hasNewer && cursor) {
+        return { cursor, direction: 'newer' as const }
+      }
+
+      return undefined
+    },
     enabled: chatAuthEnabled() && Boolean(conversationId)
+  })
+}
+
+export function patchTimelineCachesReadState(
+  queryClient: ReturnType<typeof useQueryClient>,
+  conversationId: string,
+  readState: import('@/services/chat').ConversationReadState
+) {
+  queryClient.setQueriesData(
+    { queryKey: ['chat', 'timeline', conversationId] },
+    (old: unknown) => {
+      if (!old || typeof old !== 'object') return old
+      const data = old as { pages: Array<{ readState?: typeof readState }> }
+      if (!data.pages?.length) return old
+      const pages = [...data.pages]
+      pages[0] = { ...pages[0], readState }
+
+      return { ...data, pages }
+    }
+  )
+}
+
+export function patchTimelineCachesPeerRead(
+  queryClient: ReturnType<typeof useQueryClient>,
+  conversationId: string,
+  peerLastReadTimelineSeq: string
+) {
+  const peerSeq = Number(peerLastReadTimelineSeq)
+  if (!Number.isFinite(peerSeq)) return
+
+  queryClient.setQueriesData(
+    { queryKey: ['chat', 'timeline', conversationId] },
+    (old: unknown) => {
+      if (!old || typeof old !== 'object') return old
+      const data = old as { pages: Array<{ items: import('@/services/chat').TimelineMessage[] }> }
+      if (!data.pages?.length) return old
+      const pages = data.pages.map(page => ({
+        ...page,
+        items: page.items.map(m => {
+          if (m.originType !== 'LIVE' || !m.sender.isSelf) return m
+          if (Number(m.timelineSeq) > peerSeq) return { ...m, peerRead: false }
+          if (m.peerRead === true) return m
+
+          return { ...m, peerRead: true }
+        })
+      }))
+
+      return { ...data, pages }
+    }
+  )
+}
+
+export function useMarkConversationRead(conversationId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (lastReadTimelineSeq: string) =>
+      chatApi.markConversationRead(conversationId, lastReadTimelineSeq),
+    onSuccess: result => {
+      if (!result.advanced) return
+      queryClient.setQueriesData(
+        { queryKey: ['chat', 'timeline', conversationId] },
+        (old: unknown) => {
+          if (!old || typeof old !== 'object') return old
+          const data = old as {
+            pages: Array<{ readState?: import('@/services/chat').ConversationReadState }>
+          }
+          if (!data.pages?.length) return old
+          const prev = data.pages[0].readState
+          const pages = [...data.pages]
+          pages[0] = {
+            ...pages[0],
+            readState: {
+              myLastReadTimelineSeq: result.myLastReadTimelineSeq,
+              peerLastReadTimelineSeq: prev?.peerLastReadTimelineSeq ?? null,
+              firstUnreadMessageId: null,
+              firstUnreadTimelineSeq: null,
+              unreadCount: 0
+            }
+          }
+
+          return { ...data, pages }
+        }
+      )
+      void queryClient.invalidateQueries({ queryKey: chatKeys.conversations })
+    }
   })
 }
 

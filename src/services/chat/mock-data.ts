@@ -1,4 +1,6 @@
+
 import type {
+  ConversationLastMessage,
   ConversationListItem,
   MessageComment,
   MessageStatusDefinition,
@@ -18,11 +20,22 @@ export const MOCK_STATUS_DEFINITIONS: MessageStatusDefinition[] = [
   { code: 'WISH', label: '许愿', tone: 'info', sortOrder: 5 }
 ]
 
+function lastPreviewFromMessage(m: TimelineMessage): ConversationLastMessage {
+  return {
+    id: m.id,
+    timelineSeq: m.timelineSeq,
+    originType: m.originType,
+    bodyPreview: m.bodyRaw.replace(/\s+/g, ' ').trim().slice(0, 120),
+    sentAt: m.sentAt,
+    sender: m.sender
+  }
+}
+
 export const MOCK_CONVERSATIONS: ConversationListItem[] = [
   {
     id: 'conv-1',
     title: '小王',
-    lastMessage: '今晚见？',
+    lastMessage: null,
     lastMessageAt: new Date(now - 3600_000).toISOString(),
     unreadCount: 2,
     sourceTimezone: 'Asia/Shanghai',
@@ -32,7 +45,7 @@ export const MOCK_CONVERSATIONS: ConversationListItem[] = [
   {
     id: 'conv-2',
     title: '项目群',
-    lastMessage: '文档已更新',
+    lastMessage: null,
     lastMessageAt: new Date(now - 86_400_000).toISOString(),
     unreadCount: 0,
     sourceTimezone: 'Asia/Shanghai',
@@ -47,16 +60,17 @@ function textSeg(body: string) {
 
 function peerMsg(
   id: string,
-  convId: string,
+  _convId: string,
   seq: number,
   body: string,
   createdMs: number,
-  opts?: Partial<TimelineMessage['annotations']>
+  opts?: { originType?: TimelineMessage['originType'] } & Partial<TimelineMessage['annotations']>
 ): TimelineMessage {
   const d = new Date(createdMs)
   const dateKey = d.toISOString().slice(0, 10)
-  
-return {
+  const { originType = 'IMPORT', ...ann } = opts ?? {}
+
+  return {
     id,
     timelineSeq: String(seq),
     sender: {
@@ -71,7 +85,7 @@ return {
     dateKey,
     bodyRaw: body,
     segments: textSeg(body),
-    originType: 'IMPORT',
+    originType,
     orderingWarnings: [],
     sourceCount: 1,
     annotations: {
@@ -81,7 +95,7 @@ return {
       favorited: false,
       statuses: [],
       commentCount: 0,
-      ...opts
+      ...ann
     }
   }
 }
@@ -96,8 +110,8 @@ function selfMsg(
 ): TimelineMessage {
   const d = new Date(createdMs)
   const dateKey = d.toISOString().slice(0, 10)
-  
-return {
+
+  return {
     id,
     timelineSeq: String(seq),
     sender: {
@@ -107,7 +121,12 @@ return {
       isSelf: true
     },
     sentAt: d.toISOString(),
-    sentAtLocal: d.toLocaleString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
+    sentAtLocal: d.toLocaleString('zh-CN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false
+    }),
     timePrecision: 'SECOND',
     dateKey,
     bodyRaw: body,
@@ -131,39 +150,45 @@ const day1 = now - 2 * 86400_000
 const day2 = now - 86400_000
 const day3 = now - 3600_000
 
+const conv1Messages: TimelineMessage[] = [
+  peerMsg('m1', 'conv-1', 1, '在吗？', day1 + 3600_000),
+  selfMsg('m2', 'conv-1', 2, '在的，怎么了？', day1 + 3700_000),
+  peerMsg('m3', 'conv-1', 3, '昨天聊得怎么样？', day2 + 5000_000),
+  selfMsg('m4', 'conv-1', 4, '还行，挺顺利的', day2 + 5200_000),
+  {
+    ...peerMsg('m5', 'conv-1', 5, '我也是[抓狂]', day3, { commentCount: 1, statuses: ['IMPORTANT'] }),
+    bodyRaw: '我也是[抓狂]',
+    emojiDictionaryVersion: 'v1',
+    segments: [
+      { type: 'text', raw: '我也是', text: '我也是' },
+      {
+        type: 'emoji',
+        raw: '[抓狂]',
+        emojiKey: 'source-zhuakuang',
+        label: '抓狂',
+        assetUrl: null
+      }
+    ]
+  },
+  peerMsg('m5b', 'conv-1', 6, '今晚见？', day3 + 30_000, { originType: 'LIVE' }),
+  peerMsg('m5c', 'conv-1', 7, '记得带资料', day3 + 45_000, { originType: 'LIVE' })
+]
+
+MOCK_CONVERSATIONS[0].lastMessage = lastPreviewFromMessage(conv1Messages[conv1Messages.length - 1]!)
+MOCK_CONVERSATIONS[0].lastSentAt = conv1Messages[conv1Messages.length - 1]!.sentAt
+
 export const MOCK_MESSAGES: Record<string, TimelineMessage[]> = {
-  'conv-1': [
-    peerMsg('m1', 'conv-1', 1, '在吗？', day1 + 3600_000),
-    selfMsg('m2', 'conv-1', 2, '在的，怎么了？', day1 + 3700_000),
-    peerMsg('m3', 'conv-1', 3, '昨天聊得怎么样？', day2 + 5000_000),
-    selfMsg('m4', 'conv-1', 4, '还行，挺顺利的', day2 + 5200_000),
-    {
-      ...peerMsg('m5', 'conv-1', 5, '我也是[抓狂]', day3, { commentCount: 1, statuses: ['IMPORTANT'] }),
-      bodyRaw: '我也是[抓狂]',
-      emojiDictionaryVersion: 'v1',
-      segments: [
-        { type: 'text', raw: '我也是', text: '我也是' },
-        {
-          type: 'emoji',
-          raw: '[抓狂]',
-          emojiKey: 'source-zhuakuang',
-          label: '抓狂',
-          assetUrl: null
-        }
-      ]
-    },
-    peerMsg('m5b', 'conv-1', 6, '今晚见？', day3 + 60_000)
-  ],
-  'conv-2': [
-    peerMsg('m6', 'conv-2', 1, '文档已更新', day2, { favorited: true })
-  ]
+  'conv-1': conv1Messages,
+  'conv-2': [peerMsg('m6', 'conv-2', 1, '文档已更新', day2, { favorited: true })]
 }
+
+MOCK_CONVERSATIONS[1].lastMessage = lastPreviewFromMessage(MOCK_MESSAGES['conv-2']![0]!)
 
 export const MOCK_TIMELINE_DAYS: Record<string, TimelineDay[]> = {
   'conv-1': [
     { dateKey: new Date(day1).toISOString().slice(0, 10), messageCount: 2 },
     { dateKey: new Date(day2).toISOString().slice(0, 10), messageCount: 2 },
-    { dateKey: new Date(day3).toISOString().slice(0, 10), messageCount: 1 }
+    { dateKey: new Date(day3).toISOString().slice(0, 10), messageCount: 3 }
   ],
   'conv-2': [{ dateKey: new Date(day2).toISOString().slice(0, 10), messageCount: 1 }]
 }

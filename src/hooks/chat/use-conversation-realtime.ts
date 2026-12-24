@@ -7,7 +7,12 @@ import { chatApi, chatSocket } from '@/services/chat'
 import type { ChatSocketHandlers, ConversationDetail, TimelineMessage } from '@/services/chat'
 import { buildParticipantLookup, syncItemToTimeline } from '@/lib/chat/timeline-from-sync'
 import { readConfirmedAfterSeq, writeConfirmedAfterSeq } from '@/lib/chat/confirmed-after-seq'
-import { chatKeys, removeHiddenMessageFromCaches } from './use-chat-queries'
+import {
+  chatKeys,
+  patchTimelineCachesPeerRead,
+  removeHiddenMessageFromCaches
+} from './use-chat-queries'
+import { readChatMeProfile } from '@/lib/chat/chat-me-profile'
 import { patchChatConnectionStatus, setConversationConnection } from '@/lib/chat/connection-status'
 import { onGiftCandidate, onGiftMessageDeleted } from '@/lib/chat/gift-effect-queue'
 import { isGiftMessage } from '@/lib/chat/gift-segment'
@@ -50,6 +55,7 @@ export function useConversationRealtime(
   const syncedRef = useRef(false)
   const confirmedAfterSeqRef = useRef('0')
   const seenDeletedEventIdsRef = useRef(new Set<string>())
+  const seenReadEventIdsRef = useRef(new Set<string>())
   const onMessageDeletedRef = useRef(options?.onMessageDeleted)
   const onMemberRemovedRef = useRef(options?.onMemberRemoved)
   onMessageDeletedRef.current = options?.onMessageDeleted
@@ -62,6 +68,7 @@ export function useConversationRealtime(
     let cancelled = false
     const pendingBeforeSync: TimelineMessage[] = []
     seenDeletedEventIdsRef.current = new Set()
+    seenReadEventIdsRef.current = new Set()
     confirmedAfterSeqRef.current = readConfirmedAfterSeq(conversationId)
 
     setConversationConnection(conversationId, {
@@ -81,7 +88,7 @@ export function useConversationRealtime(
             return { pages: [{ items: incoming }], pageParams: [undefined] }
           }
           const data = old as {
-            pages: Array<{ items: TimelineMessage[] }>
+            pages: Array<{ items: TimelineMessage[]; pageInfo?: { hasNewer?: boolean } }>
             pageParams?: unknown[]
           }
           if (!data.pages?.length) {
@@ -89,6 +96,9 @@ export function useConversationRealtime(
           }
           const pages = [...data.pages]
           const newest = pages[0]
+          if (newest.pageInfo?.hasNewer) {
+            return old
+          }
 
           pages[0] = { ...newest, items: mergeMessages(newest.items, incoming) }
 
@@ -225,6 +235,78 @@ export function useConversationRealtime(
       onMemberRemoved: cid => {
         if (cancelled || cid !== conversationId) return
         onMemberRemovedRef.current?.(cid)
+      },
+      onConversationRead: (cid, read, eventId) => {
+        if (cancelled || cid !== conversationId) return
+        if (eventId) {
+          if (seenReadEventIdsRef.current.has(eventId)) return
+          seenReadEventIdsRef.current.add(eventId)
+        }
+
+        const selfId = readChatMeProfile()?.id ?? queryClient.getQueryData<{ userId?: string }>(chatKeys.session)?.userId
+        const readSeq = read.lastReadTimelineSeq
+
+        if (selfId && read.userId === selfId) {
+          queryClient.setQueriesData(
+            { queryKey: ['chat', 'timeline', conversationId] },
+            (old: unknown) => {
+              if (!old || typeof old !== 'object') return old
+              const data = old as {
+                pages: Array<{ readState?: import('@/services/chat').ConversationReadState }>
+              }
+              if (!data.pages?.length) return old
+              const prev = data.pages[0].readState
+              const currentMy = Number(prev?.myLastReadTimelineSeq ?? '0')
+              const incoming = Number(readSeq)
+              if (!Number.isFinite(incoming) || incoming <= currentMy) return old
+              const pages = [...data.pages]
+              pages[0] = {
+                ...pages[0],
+                readState: {
+                  myLastReadTimelineSeq: readSeq,
+                  peerLastReadTimelineSeq: prev?.peerLastReadTimelineSeq ?? null,
+                  firstUnreadMessageId: prev?.firstUnreadMessageId ?? null,
+                  firstUnreadTimelineSeq: prev?.firstUnreadTimelineSeq ?? null,
+                  unreadCount: prev?.unreadCount ?? 0
+                }
+              }
+
+              return { ...data, pages }
+            }
+          )
+          void queryClient.invalidateQueries({ queryKey: chatKeys.conversations })
+
+          return
+        }
+
+        queryClient.setQueriesData(
+          { queryKey: ['chat', 'timeline', conversationId] },
+          (old: unknown) => {
+            if (!old || typeof old !== 'object') return old
+            const data = old as {
+              pages: Array<{ readState?: import('@/services/chat').ConversationReadState }>
+            }
+            if (!data.pages?.length) return old
+            const prev = data.pages[0].readState
+            const currentPeer = Number(prev?.peerLastReadTimelineSeq ?? '0')
+            const incoming = Number(readSeq)
+            if (!Number.isFinite(incoming) || incoming <= currentPeer) return old
+            const pages = [...data.pages]
+            pages[0] = {
+              ...pages[0],
+              readState: {
+                myLastReadTimelineSeq: prev?.myLastReadTimelineSeq ?? '0',
+                peerLastReadTimelineSeq: readSeq,
+                firstUnreadMessageId: prev?.firstUnreadMessageId ?? null,
+                firstUnreadTimelineSeq: prev?.firstUnreadTimelineSeq ?? null,
+                unreadCount: prev?.unreadCount ?? 0
+              }
+            }
+
+            return { ...data, pages }
+          }
+        )
+        patchTimelineCachesPeerRead(queryClient, conversationId, readSeq)
       }
     }
 

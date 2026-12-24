@@ -7,6 +7,10 @@ import ListItemButton from '@mui/material/ListItemButton'
 import Typography from '@mui/material/Typography'
 
 import type { Conversation } from '@/services/chat'
+import {
+  conversationLastMessagePreview,
+  conversationListSentAt
+} from '@/lib/chat/conversation-last-message'
 import { conversationAvatarTone } from '@/lib/chat/conversation-avatar-tone'
 import { getDisplayTimezone } from '@/lib/chat/display-timezone'
 import { formatConversationListTime } from '@/lib/chat/format-message-time'
@@ -24,15 +28,9 @@ type Props = {
 }
 
 function conversationTime(conv: Conversation, yesterdayLabel: string): string {
-  const at = conv.lastMessageAt ?? conv.lastSentAt
+  const at = conversationListSentAt(conv)
 
   return formatConversationListTime(at, getDisplayTimezone(), yesterdayLabel)
-}
-
-function rightBadgeCount(conv: Conversation): number {
-  if ((conv.unreadCount ?? 0) > 0) return conv.unreadCount!
-
-  return conv.recentMonthMessageCount ?? 0
 }
 
 export default function ConversationList({
@@ -57,9 +55,9 @@ export default function ConversationList({
       {items.map(conv => {
         const selected = selectedId === conv.id
         const tone = conversationAvatarTone(conv.id || conv.title)
-        const summary = (conv.lastMessage ?? '').trim() || noMessageText
+        const summary = conversationLastMessagePreview(conv.lastMessage) || noMessageText
         const timeLabel = conversationTime(conv, yesterdayLabel)
-        const badge = rightBadgeCount(conv)
+        const badge = (conv.unreadCount ?? 0) > 0 ? conv.unreadCount! : 0
         const avatarSrc = resolveAssetUrl(conv.avatarUrl) ?? undefined
         const initial = conv.title.trim().slice(0, 1) || '?'
 

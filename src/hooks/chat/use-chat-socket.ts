@@ -24,6 +24,9 @@ export function useChatSocket() {
       },
       onSyncItem: () => {
         void queryClient.invalidateQueries({ queryKey: chatKeys.conversations })
+      },
+      onConversationRead: () => {
+        void queryClient.invalidateQueries({ queryKey: chatKeys.conversations })
       }
     }
 

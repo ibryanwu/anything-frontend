@@ -9,6 +9,12 @@ import {
   MOCK_TIMELINE_DAYS
 } from './mock-data'
 import {
+  mockBuildReadState,
+  mockDecorateSelfPeerRead,
+  mockSetMyLastRead,
+  mockSyncConversationListPreview
+} from './mock-read-state'
+import {
   DEFAULT_MARKED_MESSAGE_MARKS,
   type ChatLibraryImageUpload,
   type ChatSession,
@@ -130,7 +136,12 @@ function assertMockUnlocked() {
 }
 
 const messagesStore = structuredClone(MOCK_MESSAGES)
-const conversationsStore: ConversationListItem[] = [...MOCK_CONVERSATIONS]
+const conversationsStore: ConversationListItem[] = structuredClone(MOCK_CONVERSATIONS)
+for (const conv of conversationsStore) {
+  const msgs = messagesStore[conv.id] ?? []
+  const readState = mockBuildReadState(conv.id, msgs)
+  mockSyncConversationListPreview(conv, msgs, readState)
+}
 let nextSeq = 100
 let nextConvId = 100
 const commentsStore: Record<string, typeof MOCK_COMMENTS[string]> = structuredClone(MOCK_COMMENTS)
@@ -318,9 +329,20 @@ return {
     if (params.status) {
       filtered = filtered.filter(m => m.annotations.statuses.includes(params.status!))
     }
+    const readState = mockBuildReadState(params.conversationId, all)
     const limit = params.limit ?? 50
     let page: TimelineMessage[]
-    if (params.cursor) {
+
+    if (params.around === 'firstUnread' && readState.firstUnreadMessageId) {
+      const idx = filtered.findIndex(m => m.id === readState.firstUnreadMessageId)
+      if (idx >= 0) {
+        const before = Math.floor(limit / 2)
+        const after = limit - before - 1
+        page = filtered.slice(Math.max(0, idx - before), idx + after + 1)
+      } else {
+        page = filtered.slice(-limit)
+      }
+    } else if (params.cursor) {
       const idx = filtered.findIndex(m => m.id === params.cursor)
       if (params.direction === 'older' && idx >= 0) {
         page = filtered.slice(Math.max(0, idx - limit), idx)
@@ -335,9 +357,10 @@ return {
     const snapshotToken = params.snapshotToken ?? `snap-${params.conversationId}-v1`
     const hasOlder = page.length > 0 && filtered[0]?.id !== page[0]?.id
     const hasNewer = page.length > 0 && filtered[filtered.length - 1]?.id !== page[page.length - 1]?.id
-    
+    const items = mockDecorateSelfPeerRead(withEmbeddedComments(page), params.conversationId)
+
     return {
-      items: withEmbeddedComments(page),
+      items,
       pageInfo: {
         olderCursor: page[0]?.id ?? null,
         newerCursor: page[page.length - 1]?.id ?? null,
@@ -345,7 +368,33 @@ return {
         hasNewer,
         snapshotToken
       },
-      snapshotToken
+      snapshotToken,
+      readState
+    }
+  },
+
+  async markConversationRead(conversationId, lastReadTimelineSeq) {
+    await delay(80)
+    const all = messagesStore[conversationId] ?? []
+    const target = all.find(
+      m => m.timelineSeq === lastReadTimelineSeq && m.originType === 'LIVE'
+    )
+    if (!target && lastReadTimelineSeq !== '0') {
+      const err = new Error('VALIDATION_FAILED') as Error & { code?: string }
+      err.code = 'VALIDATION_FAILED'
+      throw err
+    }
+    const prev = mockBuildReadState(conversationId, all)
+    mockSetMyLastRead(conversationId, lastReadTimelineSeq)
+    const advanced = Number(lastReadTimelineSeq) > Number(prev.myLastReadTimelineSeq)
+    const readState = mockBuildReadState(conversationId, all)
+    const conv = conversationsStore.find(c => c.id === conversationId)
+    if (conv) mockSyncConversationListPreview(conv, all, readState)
+
+    return {
+      conversationId,
+      myLastReadTimelineSeq: readState.myLastReadTimelineSeq,
+      advanced
     }
   },
 
@@ -391,14 +440,17 @@ return {
     const after = params.after ?? 20
     const items = all.slice(Math.max(0, idx - before), idx + after + 1)
 
+    const readState = mockBuildReadState(params.conversationId, all)
+
     return {
       conversationId: params.conversationId,
       anchorMessageId: params.messageId,
-      items: withEmbeddedComments(items),
+      items: mockDecorateSelfPeerRead(withEmbeddedComments(items), params.conversationId),
       pageInfo: {
         hasOlder: Math.max(0, idx - before) > 0,
         hasNewer: idx + after < all.length - 1
-      }
+      },
+      readState
     }
   },
 
@@ -799,23 +851,25 @@ return {
         statuses: [],
         commentCount: 0
       },
-      quote
+      quote,
+      peerRead: false
     }
     list.push(message)
     messagesStore[input.conversationId] = list
-    const conv = MOCK_CONVERSATIONS.find(c => c.id === input.conversationId)
+    const readState = mockBuildReadState(input.conversationId, list)
+    const conv = conversationsStore.find(c => c.id === input.conversationId)
     if (conv) {
-      conv.lastMessage = input.body
-      conv.lastMessageAt = message.sentAt
+      mockSyncConversationListPreview(conv, list, readState)
     }
-    
-return message
+
+    return message
   },
 
   async messageSync(params: MessageSyncParams) {
     await delay(80)
     const all = messagesStore[params.conversationId] ?? []
     const after = Number(params.afterSeq)
+    const peerReadSeq = Number(mockBuildReadState(params.conversationId, all).peerLastReadTimelineSeq)
     const items = all
       .filter(m => Number(m.timelineSeq) > after && m.originType === 'LIVE')
       .slice(0, params.limit ?? 100)
@@ -830,19 +884,27 @@ return message
         sentAtLocal: m.sentAtLocal,
         timePrecision: m.timePrecision,
         dateKey: m.dateKey,
-        quote: m.quote ?? null
+        quote: m.quote ?? null,
+        ...(m.sender.participantId === 'participant-me'
+          ? {
+              peerRead:
+                Number(m.timelineSeq) <= peerReadSeq &&
+                Number.isFinite(Number(m.timelineSeq))
+            }
+          : {})
       }))
     const maxSeq = all.reduce((max, m) => Math.max(max, Number(m.timelineSeq)), 0)
     const lastSeq = items.length ? Number(items[items.length - 1].timelineSeq) : after
-    
-return {
+
+    return {
       conversationId: params.conversationId,
       items,
       pageInfo: {
         nextAfterSeq: String(lastSeq),
         hasMore: lastSeq < maxSeq,
         syncHorizonSeq: String(maxSeq)
-      }
+      },
+      readState: mockBuildReadState(params.conversationId, all)
     }
   },
 

@@ -22,6 +22,7 @@ import {
   getDefaultConversationId,
   setDefaultConversationId
 } from '@/lib/chat/default-conversation'
+import { conversationLastMessagePreview } from '@/lib/chat/conversation-last-message'
 import type { Locale } from '@configs/i18n'
 import { getLocalizedUrl } from '@/utils/i18n'
 import ChatRoomView from '@/views/mobile/ChatRoomView'
@@ -63,7 +64,7 @@ export default function ChatHomeView({ dictionary }: { dictionary: Dictionary })
     return list.filter(c => {
       const title = c.title.toLowerCase()
       if (listLocked) return title.includes(q)
-      const preview = (c.lastMessage ?? '').toLowerCase()
+      const preview = conversationLastMessagePreview(c.lastMessage).toLowerCase()
 
       return title.includes(q) || preview.includes(q)
     })

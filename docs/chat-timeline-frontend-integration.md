@@ -121,7 +121,7 @@
 
 ### 2.2 Session 与续期
 
-`GET /api/v1/auth/session` — 查询当前聊天 JWT 剩余有效期（不延长 `exp`）。**V1.3+** 同时返回空闲锁屏状态 `screenLock`（不续期 idle 期限）。UI（KeyPad、设置 PIN）见 **[chat-idle-screen-lock-frontend.md](./chat-idle-screen-lock-frontend.md)**。
+`GET /api/v1/auth/session` — 查询当前聊天 JWT 剩余有效期（不延长 `exp`）。**V1.3+** 同时返回空闲锁屏状态 `screenLock`（不续期 idle 期限）。UI（KeyPad、设置 PIN）见 **[chat-idle-screen-lock-frontend.md](./chat-idle-screen-lock-frontend.md)**；V1.1 变更见 **[chat-idle-screen-lock-frontend-changelog-v1.1.md](./chat-idle-screen-lock-frontend-changelog-v1.1.md)**。
 
 `POST /api/v1/auth/refresh` — **续期**：须携带**尚未过期**的聊天 Bearer；响应与登录相同（新 `accessToken` / `expiresAt`）。前端应写入 `chat_access_token` Cookie 并刷新 Socket.IO 连接。
 
@@ -139,7 +139,7 @@
       "disabledReason": null,
       "status": "ACTIVE",
       "version": 3,
-      "idleSeconds": 30,
+      "idleSeconds": 90,
       "serverNow": "...",
       "deadlineAt": "...",
       "lockedAt": null,
@@ -273,6 +273,8 @@
 
 `conversationType` 可选，取值 `chat`（默认）或 `post`，供前端区分展示；创建后不可修改。列表与详情响应都会带上该字段。
 
+`sortOrder` 可选，非负整数，默认 `0`，决定会话列表顺序（小的在前）。
+
 `bootstrapAllUsers` 默认为 `true`：创建时为每个 **isActive** 的 app 用户插入 `chat_participants`（显示名取姓名或邮箱），写入 `chat_conversation_members`（创建者为 `OWNER`，其余为 `MEMBER`），并 **自动绑定** `participant_id`，无需再 `PATCH /members/me`。设为 `false` 时仅创建者以 OWNER 加入（导入/双人会话等场景）。
 
 `sourceTimezone` 必填，使用合法 IANA 时区。会话一旦有正式消息后，时区会被锁定，不能直接改。
@@ -281,9 +283,9 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/conversations` | **我加入的**会话列表（membership，非仅创建者）；每项含 `conversationType`、`recentMonthMessageCount`（近 30 天未删除消息数，按 `sent_at_utc`） |
-| GET | `/conversations/:id` | 详情（参与者等；含 `conversationType`；`selfParticipantId` 为 OWNER 个人偏好，共享模式勿用于 `isSelf`） |
-| PATCH | `/conversations/:id` | 改标题 / selfParticipantId / 未锁定时改时区（OWNER；不可改 `conversationType`） |
+| GET | `/conversations` | **我加入的**会话列表（membership，非仅创建者）；按 `sortOrder` 升序返回；每项含 `sortOrder`、`conversationType`、`recentMonthMessageCount`、`unreadCount`、`lastMessage`（最新一条消息摘要，见 [chat-message-read-frontend.md](./chat-message-read-frontend.md) §2.1）。**屏锁 LOCKED 时仍可调用**；进入会话须先解锁，见 [chat-idle-screen-lock-frontend-changelog-v1.1.md](./chat-idle-screen-lock-frontend-changelog-v1.1.md) |
+| GET | `/conversations/:id` | 详情（参与者等；含 `conversationType`；`selfParticipantId` 为 OWNER 个人偏好，共享模式勿用于 `isSelf`）。LOCKED 时 `403 SESSION_LOCKED` |
+| PATCH | `/conversations/:id` | 改标题 / selfParticipantId / `sortOrder`（非负整数）/ 未锁定时改时区（OWNER；不可改 `conversationType`） |
 | DELETE | `/conversations/:id` | 删除整个会话（OWNER；**message_count=0** 才可删；否则 `422 INVALID_STATE`） |
 | POST | `/conversations/:id/participants` | 创建参与者 `{ displayName, avatarUrl? }`（OWNER） |
 | PATCH | `/conversations/:id/participants/:participantId` | 改显示名/头像（OWNER） |
@@ -567,7 +569,8 @@ revision 冲突 → `409 REVISION_CONFLICT`，刷新 preview 后重试。
     "statuses": [],
     "commentCount": 0
   },
-  "comments": []
+  "comments": [],
+  "quote": null
 }
 ```
 
@@ -579,6 +582,8 @@ revision 冲突 → `409 REVISION_CONFLICT`，刷新 preview 后重试。
 4. 正文按**纯文本**安全渲染，保留空白与换行；禁止把内容当 HTML/Markdown 执行。
 5. `timePrecision=MINUTE` 时不要伪造秒。
 6. `annotations` 始终存在；它是读取时的最新值，**不属于 snapshot**（改标注不改排序/timelineSeq）。
+7. `quote` 为消息引用预览：`null` 表示未引用；非 `null` 时见 [chat-message-quote-frontend.md](./chat-message-quote-frontend.md)。
+8. LIVE 未读与已读回执见 [chat-message-read-frontend.md](./chat-message-read-frontend.md)（`readState`、`peerRead`、`POST .../read`）。
 
 ### 6.3 其它查询
 
@@ -605,6 +610,7 @@ revision 冲突 → `409 REVISION_CONFLICT`，刷新 preview 后重试。
 | DELETE | 同上 | 移除状态 |
 | GET | `/conversations/:id/pinned-messages` | 置顶列表（完整消息，不分页） |
 | GET | `/conversations/:id/marked-messages` | 按标记过滤（重要/待办/收藏/点赞/许愿等，OR） |
+| GET | `/conversations/:id/links` | 正文含 `http://` 或 `https://` 的消息列表（见链接专项文档） |
 | GET | `/message-status-definitions` | 状态字典 |
 
 `action` 取值：`PIN` | `LIKE` | `FAVORITE`  
@@ -640,6 +646,8 @@ revision 冲突 → `409 REVISION_CONFLICT`，刷新 preview 后重试。
 响应形状与 `GET .../messages` 相同（含 `items`、`pageInfo`）。
 
 **会话相册 / 表情**（筛选入口放在「许愿」之后；列表含消息图与会话库；入库上传 `POST .../library-images` 不发气泡）：见 [chat-conversation-album-frontend.md](./chat-conversation-album-frontend.md)（`GET .../album`、`GET .../emoticons`）。
+
+**链接消息**（筛选在相册/表情之后；列表形状同时间线）：见 [chat-link-messages-frontend.md](./chat-link-messages-frontend.md)（`GET .../links`）。
 
 `annotations` 示例：
 
@@ -787,7 +795,7 @@ Authorization: Bearer <CHAT_ACCESS_TOKEN>
 Idempotency-Key: <uuid>
 Content-Type: application/json
 
-{ "body": "你好", "clientMessageId": "<optional-uuid>" }
+{ "body": "你好", "clientMessageId": "<optional-uuid>", "quotedMessageId": "<optional-message-uuid>" }
 ```
 
 | 项 | 说明 |
@@ -795,7 +803,8 @@ Content-Type: application/json
 | 前置条件 | 当前用户已 `PATCH /members/me` 绑定 `participantId` |
 | `Idempotency-Key` | **必填**；重试复用同一 key |
 | `clientMessageId` | 可选；同用户同会话重复 → `409`（与幂等表独立） |
-| 成功 | `201`，`data` 为 §6.2 完整消息（含 `sender.isSelf`、空 `annotations`） |
+| `quotedMessageId` | 可选；引用同会话可见消息，详见 [chat-message-quote-frontend.md](./chat-message-quote-frontend.md) |
+| 成功 | `201`，`data` 为 §6.2 完整消息（含 `sender.isSelf`、空 `annotations`、`quote`） |
 | 自身发送 | HTTP `201` 已含完整 DTO；若 WS 也收到同 `message.id`，按去重规则保留一份即可 |
 
 ### 12.1.1 隐藏消息（软删除）
@@ -845,7 +854,8 @@ GET /api/v1/conversations/{id}/message-sync?afterSeq=0&limit=100
         "sentAt": "2026-12-02T07:00:00Z",
         "sentAtLocal": "2026-12-02T15:00:00",
         "timePrecision": "SECOND",
-        "dateKey": "2026-12-02"
+        "dateKey": "2026-12-02",
+        "quote": null
       }
     ],
     "pageInfo": {
@@ -945,7 +955,8 @@ const socket = io(`${apiOrigin}/chat`, {
     "sentAt": "2026-12-02T07:00:01Z",
     "sentAtLocal": "2026-12-02T15:00:01",
     "timePrecision": "SECOND",
-    "dateKey": "2026-12-02"
+    "dateKey": "2026-12-02",
+    "quote": null
   }
 }
 ```

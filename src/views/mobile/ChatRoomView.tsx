@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import AppBar from '@mui/material/AppBar'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -61,7 +61,9 @@ import {
   usePinnedMessages,
   useSendLiveMessage,
   useTimelineDays,
-  useTimelineMessages
+  useTimelineMessages,
+  useMarkConversationRead,
+  chatKeys
 } from '@/hooks/chat/use-chat-queries'
 import { useGiftEffectHost } from '@/hooks/chat/use-gift-effect-host'
 import { useConversationRealtime } from '@/hooks/chat/use-conversation-realtime'
@@ -72,6 +74,10 @@ import type { TimelineMessage } from '@/services/chat'
 import { chatErrorMessage } from '@/lib/chat/error-messages'
 import { getDisplayTimezone } from '@/lib/chat/display-timezone'
 import { alignTimelineMessageDisplay } from '@/lib/chat/format-message-time'
+import {
+  computeReadableWatermarkSeq,
+  hasLiveUnreadAnchor
+} from '@/lib/chat/read-watermark'
 import type { Locale } from '@configs/i18n'
 import { collectEmojiDictionaryVersions } from '@/lib/chat/resolve-emoji-segment'
 import { getLocalizedUrl } from '@/utils/i18n'
@@ -129,6 +135,14 @@ type Dict = {
       joinedFly?: string
     }
     errors?: Record<string, string>
+    read?: {
+      unreadDivider?: string
+      unreadDividerDone?: string
+      unreadRemaining?: string
+      peerRead?: string
+      peerUnread?: string
+      loadNewer?: string
+    }
   }
 }
 
@@ -194,11 +208,39 @@ function ChatRoomViewContent({
   const [marksDrawerOpen, setMarksDrawerOpen] = useState(false)
   const [searchDrawerOpen, setSearchDrawerOpen] = useState(false)
   const [quotedMessage, setQuotedMessage] = useState<TimelineMessage | null>(null)
+  const [openAroundFirstUnread, setOpenAroundFirstUnread] = useState(false)
+  const [unreadDivider, setUnreadDivider] = useState<{
+    beforeMessageId: string | null
+    allCaughtUp: boolean
+  }>({ beforeMessageId: null, allCaughtUp: false })
+  const unreadSessionFrozenRef = useRef(false)
+  const viewedMessageIdsRef = useRef(new Set<string>())
+  const markReadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [pageVisible, setPageVisible] = useState(
+    typeof document === 'undefined' ? true : document.visibilityState === 'visible'
+  )
 
   useEffect(() => {
     setSearchDrawerOpen(false)
     setQuotedMessage(null)
+    setOpenAroundFirstUnread(false)
+    setUnreadDivider({ beforeMessageId: null, allCaughtUp: false })
+    unreadSessionFrozenRef.current = false
+    viewedMessageIdsRef.current = new Set()
   }, [conversationId])
+
+  useEffect(() => {
+    const onVis = () => setPageVisible(document.visibilityState === 'visible')
+    document.addEventListener('visibilitychange', onVis)
+
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      void queryClient.invalidateQueries({ queryKey: chatKeys.conversations })
+    }
+  }, [conversationId, queryClient])
 
   const handleScrolledToMessage = useCallback(() => setScrollToMessageId(null), [])
   const handleScrolledToDate = useCallback(() => setScrollToDateKey(null), [])
@@ -239,7 +281,19 @@ function ChatRoomViewContent({
   const { data: members } = useConversationMembers(conversationId)
   const { data: chatMe } = useChatMe()
   const { data: chatSession } = useChatSession()
-  const timeline = useTimelineMessages(conversationId, dateFilter)
+  const isClassicChat = conversation?.conversationType !== 'post'
+  const unreadEntryEligible =
+    isClassicChat && !dateFilter.fromDate && !dateFilter.toDate
+  const timelineFilter = useMemo(
+    () => ({
+      ...dateFilter,
+      openAroundFirstUnread: unreadEntryEligible && openAroundFirstUnread
+    }),
+    [dateFilter, openAroundFirstUnread, unreadEntryEligible]
+  )
+  const timeline = useTimelineMessages(conversationId, timelineFilter)
+  const markConversationRead = useMarkConversationRead(conversationId)
+  const readLabels = dictionary.chat.read
   const isSingleDaySelected = Boolean(dateFilter.fromDate && dateFilter.fromDate === dateFilter.toDate)
 
   useEffect(() => {
@@ -316,6 +370,38 @@ function ChatRoomViewContent({
   }, [chatMe?.id, chatSession?.userId, members])
   const { isMember, isOwner } = membership
 
+  const timelineReadState = timeline.data?.pages[0]?.readState
+  const myLastReadTimelineSeq = timelineReadState?.myLastReadTimelineSeq ?? '0'
+
+  useEffect(() => {
+    if (!unreadEntryEligible || timeline.isLoading) return
+    const firstPage = timeline.data?.pages[0]
+    if (!firstPage?.readState) return
+    const rs = firstPage.readState
+    if (!hasLiveUnreadAnchor(rs)) return
+
+    const firstId = rs.firstUnreadMessageId
+    if (!firstId) return
+
+    const inPage = firstPage.items.some(m => m.id === firstId)
+    if (!inPage && !openAroundFirstUnread) {
+      setOpenAroundFirstUnread(true)
+
+      return
+    }
+
+    if (!unreadSessionFrozenRef.current && inPage) {
+      unreadSessionFrozenRef.current = true
+      setUnreadDivider({ beforeMessageId: firstId, allCaughtUp: false })
+      setScrollToMessageId(firstId)
+    }
+  }, [
+    openAroundFirstUnread,
+    timeline.data?.pages,
+    timeline.isLoading,
+    unreadEntryEligible
+  ])
+
   const messages = useMemo(() => {
     const tz = getDisplayTimezone()
     const map = new Map<string, TimelineMessage>()
@@ -358,6 +444,7 @@ function ChatRoomViewContent({
     async (messageId: string, snapshotToken?: string | null) => {
       setDateFilter({})
       setScrollToDateKey(null)
+      setOpenAroundFirstUnread(false)
       const tz = getDisplayTimezone()
       const inList = messages.some(m => m.id === messageId)
       if (!inList) {
@@ -400,6 +487,57 @@ function ChatRoomViewContent({
 
   const title = conversation?.title ?? '会话'
 
+  const scheduleMarkRead = useCallback(() => {
+    if (!unreadEntryEligible || !pageVisible) return
+    if (markReadTimerRef.current) clearTimeout(markReadTimerRef.current)
+    markReadTimerRef.current = setTimeout(() => {
+      const seq = computeReadableWatermarkSeq(
+        messages,
+        viewedMessageIdsRef.current,
+        myLastReadTimelineSeq
+      )
+      if (!seq) return
+      markConversationRead.mutate(seq, {
+        onSuccess: result => {
+          if (!result.advanced) return
+          if (unreadDivider.beforeMessageId) {
+            setUnreadDivider(prev => ({ ...prev, allCaughtUp: true }))
+          }
+        }
+      })
+    }, 750)
+  }, [
+    markConversationRead,
+    messages,
+    myLastReadTimelineSeq,
+    pageVisible,
+    unreadDivider.beforeMessageId,
+    unreadEntryEligible
+  ])
+
+  const handleMessageVisible = useCallback(
+    (messageId: string) => {
+      if (!unreadEntryEligible || !pageVisible) return
+      viewedMessageIdsRef.current.add(messageId)
+      scheduleMarkRead()
+    },
+    [pageVisible, scheduleMarkRead, unreadEntryEligible]
+  )
+
+  useEffect(
+    () => () => {
+      if (markReadTimerRef.current) clearTimeout(markReadTimerRef.current)
+    },
+    []
+  )
+
+  const unreadDividerLabel = unreadDivider.allCaughtUp
+    ? (readLabels?.unreadDividerDone ?? '未读消息已全部看完')
+    : (readLabels?.unreadDivider ?? '以下是未读消息')
+
+  const stickToEdgeOnFirstPaint =
+    !unreadDivider.beforeMessageId && !scrollToMessageId
+
   const handleSelectDate = useCallback(
     (dateKey: string | null) => {
       if (!dateKey) {
@@ -414,6 +552,7 @@ function ChatRoomViewContent({
 
         return
       }
+      setOpenAroundFirstUnread(false)
       setDateFilter({ fromDate: dateKey, toDate: dateKey })
       setScrollToDateKey(dateKey)
     },
@@ -730,6 +869,19 @@ function ChatRoomViewContent({
         loadingMore={timeline.isFetchingNextPage}
         hasMore={timeline.hasNextPage}
         onLoadOlder={() => void timeline.fetchNextPage()}
+        hasNewer={timeline.hasPreviousPage}
+        loadingNewer={timeline.isFetchingPreviousPage}
+        onLoadNewer={() => void timeline.fetchPreviousPage()}
+        loadNewerLabel={readLabels?.loadNewer ?? '更新消息'}
+        unreadDividerBeforeMessageId={unreadDivider.beforeMessageId}
+        unreadDividerLabel={unreadDividerLabel}
+        stickToEdgeOnFirstPaint={stickToEdgeOnFirstPaint}
+        markReadObserving={unreadEntryEligible && pageVisible}
+        onMessageVisible={handleMessageVisible}
+        peerReadLabel={{
+          read: readLabels?.peerRead ?? '已读',
+          unread: readLabels?.peerUnread ?? '未读'
+        }}
         statusDefs={statusDefs}
         selectedMessageId={
           sheetOpen && sheetMode === 'menu' && activeMessage ? activeMessage.id : null
