@@ -38,6 +38,8 @@ type Props = {
   sendLabel: string
   photoLabel?: string
   emojiLabel?: string
+  favoriteEmoticonsTabLabel?: string
+  favoriteEmoticonsEmptyLabel?: string
   giftLabel?: string
   errorDict?: Record<string, string>
   onSend: (payload: SendMessagePayload) => Promise<void> | void
@@ -100,6 +102,8 @@ export default function MessageInput({
   sendLabel,
   photoLabel = '照片',
   emojiLabel = '表情',
+  favoriteEmoticonsTabLabel = '收藏的表情',
+  favoriteEmoticonsEmptyLabel = '暂无收藏的表情',
   giftLabel = '礼物',
   errorDict,
   onSend,
@@ -283,13 +287,11 @@ export default function MessageInput({
   }
 
   const openEmojiPicker = () => {
-    if (emojiDictError || !emojiDict?.items?.length) {
-      toast.info('表情字典暂不可用')
-
-      return
-    }
     captureSelection()
     setPickerOpen(true)
+    if (emojiDictError || !emojiDict?.items?.length) {
+      toast.info('经典表情暂不可用，可使用「收藏的表情」')
+    }
   }
 
   const openGiftPicker = () => {
@@ -470,9 +472,14 @@ export default function MessageInput({
       <WechatBracketEmojiPicker
         open={pickerOpen}
         anchorEl={emojiButtonRef.current}
+        conversationId={conversationId}
         items={emojiDict?.items}
         onClose={() => setPickerOpen(false)}
         onPick={token => insertEmojiToken(token)}
+        bracketTabLabel={emojiLabel}
+        favoriteEmoticonsTabLabel={favoriteEmoticonsTabLabel}
+        favoriteEmoticonsEmptyLabel={favoriteEmoticonsEmptyLabel}
+        errorDict={errorDict}
       />
       <GiftPickerPanel
         open={giftOpen}

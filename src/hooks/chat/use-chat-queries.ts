@@ -32,7 +32,8 @@ import { applySelfAvatarToQueryCache } from '@/lib/chat/patch-self-avatar-cache'
 import { persistChatMeProfile, readChatMeProfile } from '@/lib/chat/chat-me-profile'
 import { invalidateQuotesTargeting } from '@/lib/chat/message-quote'
 import { removeAlbumItemFromPages, removeMessageFromAlbumPages } from '@/lib/chat/album-months'
-import type { ChatMeProfile, ConversationAlbumPage } from '@/services/chat'
+import { resolveSelfParticipantId } from '@/lib/chat/timeline-from-sync'
+import type { ChatMeProfile, ConversationAlbumPage, ConversationDetail } from '@/services/chat'
 
 export const chatKeys = {
   conversations: ['chat', 'conversations'] as const,
@@ -49,6 +50,7 @@ export const chatKeys = {
   album: (conversationId: string, tz: string) => ['chat', 'album', conversationId, tz] as const,
   emoticons: (conversationId: string, tz: string) =>
     ['chat', 'emoticons', conversationId, tz] as const,
+  emoticonFavorites: ['chat', 'emoticon-favorites'] as const,
   statusDefinitions: ['chat', 'status-definitions'] as const,
   emojiDictionary: (version: string, sourcePlatform?: string) =>
     ['chat', 'emoji-dictionary', version, sourcePlatform ?? ''] as const,
@@ -112,14 +114,23 @@ export type TimelineFilter = {
   openAroundFirstUnread?: boolean
 }
 
+/** Must match `useTimelineMessages` query key segments. */
+export function buildTimelineFilterKey(
+  filter: TimelineFilter = {},
+  displayTimezone = getDisplayTimezone()
+): string {
+  const aroundFlag = filter.openAroundFirstUnread ? 'around-first-unread' : ''
+
+  return `${displayTimezone}:${filter.fromDate ?? ''}:${filter.toDate ?? ''}:${aroundFlag}`
+}
+
 export type TimelinePageParam =
   | undefined
   | { cursor: string; direction: 'older' | 'newer' }
 
 export function useTimelineMessages(conversationId: string, filter: TimelineFilter = {}) {
   const displayTimezone = getDisplayTimezone()
-  const aroundFlag = filter.openAroundFirstUnread ? 'around-first-unread' : ''
-  const filterKey = `${displayTimezone}:${filter.fromDate ?? ''}:${filter.toDate ?? ''}:${aroundFlag}`
+  const filterKey = buildTimelineFilterKey(filter, displayTimezone)
 
   return useInfiniteQuery({
     queryKey: chatKeys.timeline(conversationId, filterKey),
@@ -372,6 +383,70 @@ export function useConversationAlbum(
   })
 }
 
+export function useEmoticonFavorites(options: { enabled?: boolean } = {}) {
+  return useInfiniteQuery({
+    queryKey: chatKeys.emoticonFavorites,
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) =>
+      chatApi.listEmoticonFavorites({
+        limit: 30,
+        ...(pageParam ? { cursor: pageParam } : {})
+      }),
+    getNextPageParam: lastPage =>
+      lastPage.hasMore && lastPage.nextCursor ? lastPage.nextCursor : undefined,
+    enabled: chatAuthEnabled() && (options.enabled ?? true)
+  })
+}
+
+export function useAddEmoticonFavorite(conversationId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: import('@/services/chat').AddEmoticonFavoriteInput) =>
+      chatApi.addEmoticonFavorite(conversationId, input),
+    onSuccess: (_data, input) => {
+      void queryClient.invalidateQueries({ queryKey: chatKeys.emoticonFavorites })
+      void queryClient.invalidateQueries({
+        queryKey: ['chat', 'emoticons', conversationId]
+      })
+    }
+  })
+}
+
+export function useRemoveEmoticonFavorite(conversationId: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (favoriteId: string) => chatApi.removeEmoticonFavorite(favoriteId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: chatKeys.emoticonFavorites })
+      void queryClient.invalidateQueries({
+        queryKey: ['chat', 'emoticons', conversationId]
+      })
+    }
+  })
+}
+
+export function useSendEmoticonFavorite(conversationId: string) {
+  const queryClient = useQueryClient()
+  const displayTimezone = getDisplayTimezone()
+
+  return useMutation({
+    mutationFn: (favoriteId: string) => chatApi.sendEmoticonFavorite(conversationId, favoriteId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['chat', 'timeline', conversationId]
+      })
+      void queryClient.invalidateQueries({
+        queryKey: ['chat', 'emoticons', conversationId]
+      })
+      void queryClient.invalidateQueries({
+        queryKey: chatKeys.timelineDays(conversationId, displayTimezone)
+      })
+    }
+  })
+}
+
 export type SendGiftMessagePayload = {
   kind: 'gift'
   giftCode: string
@@ -421,6 +496,16 @@ function patchNewestTimelinePage(
   const newest = pages[0]
   pages[0] = { ...newest, items: sortTimelineItems(updater(newest.items)) }
   return { ...data, pages }
+}
+
+function patchAllTimelineCaches(
+  queryClient: ReturnType<typeof useQueryClient>,
+  conversationId: string,
+  updater: (items: import('@/services/chat').TimelineMessage[]) => import('@/services/chat').TimelineMessage[]
+) {
+  queryClient.setQueriesData({ queryKey: ['chat', 'timeline', conversationId] }, (old: unknown) =>
+    patchNewestTimelinePage(old, updater)
+  )
 }
 
 function buildOptimisticGiftMessage(
@@ -495,7 +580,6 @@ export function useGiftCatalog() {
 export function useSendLiveMessage(conversationId: string) {
   const queryClient = useQueryClient()
   const displayTimezone = getDisplayTimezone()
-  const filterKey = `${displayTimezone}::`
 
   return useMutation({
     mutationFn: (payload: SendLiveMessagePayload) => {
@@ -543,40 +627,42 @@ export function useSendLiveMessage(conversationId: string) {
         [payload.replaceLocalId, clientMessageId].filter(Boolean) as string[]
       )
 
-      queryClient.setQueryData(chatKeys.timeline(conversationId, filterKey), (old: unknown) =>
-        patchNewestTimelinePage(old, items => [
-          ...items.filter(m => !removeIds.has(m.id)),
-          optimistic
-        ])
-      )
+      patchAllTimelineCaches(queryClient, conversationId, items => [
+        ...items.filter(m => !removeIds.has(m.id)),
+        optimistic
+      ])
 
       return { clientMessageId }
     },
     onError: (_err, payload, ctx) => {
       if (!isGiftPayload(payload) || !ctx?.clientMessageId) return
 
-      queryClient.setQueryData(chatKeys.timeline(conversationId, filterKey), (old: unknown) =>
-        patchNewestTimelinePage(old, items =>
-          items.map(m =>
-            m.id === ctx.clientMessageId
-              ? { ...m, _clientPending: false, _clientFailed: true }
-              : m
-          )
+      patchAllTimelineCaches(queryClient, conversationId, items =>
+        items.map(m =>
+          m.id === ctx.clientMessageId
+            ? { ...m, _clientPending: false, _clientFailed: true }
+            : m
         )
       )
     },
     onSuccess: (rawMessage, payload, ctx) => {
-      const message = alignTimelineMessageDisplay(rawMessage, displayTimezone)
+      let message = alignTimelineMessageDisplay(rawMessage, displayTimezone)
+      const detail = queryClient.getQueryData<ConversationDetail>(chatKeys.conversation(conversationId))
+      const selfId = resolveSelfParticipantId(null, {
+        selfParticipantId: detail?.selfParticipantId,
+        participants: detail?.participants
+      })
+      if (selfId && message.sender.participantId === selfId && !message.sender.isSelf) {
+        message = { ...message, sender: { ...message.sender, isSelf: true } }
+      }
       const dropIds = new Set([message.id])
       if (ctx?.clientMessageId) dropIds.add(ctx.clientMessageId)
       if (isGiftPayload(payload) && payload.replaceLocalId) dropIds.add(payload.replaceLocalId)
 
-      queryClient.setQueryData(chatKeys.timeline(conversationId, filterKey), (old: unknown) =>
-        patchNewestTimelinePage(old, items => {
-          const rest = items.filter(m => !dropIds.has(m.id))
-          return [...rest.filter(m => m.id !== message.id), message]
-        })
-      )
+      patchAllTimelineCaches(queryClient, conversationId, items => {
+        const rest = items.filter(m => !dropIds.has(m.id))
+        return [...rest.filter(m => m.id !== message.id), message]
+      })
       void queryClient.invalidateQueries({ queryKey: chatKeys.conversations })
       void queryClient.invalidateQueries({ queryKey: chatKeys.timelineDays(conversationId, displayTimezone) })
 
@@ -687,15 +773,13 @@ export function useMessageComments(
 
 export function useCreateComment(conversationId: string, messageId: string) {
   const queryClient = useQueryClient()
-  const displayTimezone = getDisplayTimezone()
-  const filterKey = `${displayTimezone}::`
 
   return useMutation({
     mutationFn: (body: string) =>
       chatApi.createMessageComment(conversationId, messageId, body, createIdempotencyKey()),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: chatKeys.comments(conversationId, messageId) })
-      void queryClient.invalidateQueries({ queryKey: chatKeys.timeline(conversationId, filterKey) })
+      void queryClient.invalidateQueries({ queryKey: ['chat', 'timeline', conversationId] })
     }
   })
 }
@@ -706,10 +790,8 @@ export function useDeleteComment(conversationId: string, messageId: string) {
 return useMutation({
     mutationFn: (commentId: string) => chatApi.deleteMessageComment(conversationId, messageId, commentId),
     onSuccess: () => {
-      const displayTimezone = getDisplayTimezone()
-      const filterKey = `${displayTimezone}::`
       void queryClient.invalidateQueries({ queryKey: chatKeys.comments(conversationId, messageId) })
-      void queryClient.invalidateQueries({ queryKey: chatKeys.timeline(conversationId, filterKey) })
+      void queryClient.invalidateQueries({ queryKey: ['chat', 'timeline', conversationId] })
     }
   })
 }
@@ -717,10 +799,9 @@ return useMutation({
 export function useMessageAction(conversationId: string) {
   const queryClient = useQueryClient()
   const displayTimezone = getDisplayTimezone()
-  const filterKey = `${displayTimezone}::`
 
   const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: chatKeys.timeline(conversationId, filterKey) })
+    void queryClient.invalidateQueries({ queryKey: ['chat', 'timeline', conversationId] })
     void queryClient.invalidateQueries({ queryKey: chatKeys.pinned(conversationId, displayTimezone) })
     void queryClient.invalidateQueries({ queryKey: ['chat', 'marked', conversationId] })
     void queryClient.invalidateQueries({ queryKey: ['chat', 'links', conversationId] })
@@ -760,9 +841,8 @@ export function removeHiddenMessageFromCaches(
   messageId: string
 ) {
   const displayTimezone = getDisplayTimezone()
-  const filterKey = `${displayTimezone}::`
 
-  queryClient.setQueryData(chatKeys.timeline(conversationId, filterKey), (old: unknown) => {
+  queryClient.setQueriesData({ queryKey: ['chat', 'timeline', conversationId] }, (old: unknown) => {
     if (!old || typeof old !== 'object') return old
     const data = old as { pages: Array<{ items: import('@/services/chat').TimelineMessage[] }> }
     if (!data.pages?.length) return old

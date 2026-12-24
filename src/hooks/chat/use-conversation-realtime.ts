@@ -5,7 +5,11 @@ import { useQueryClient } from '@tanstack/react-query'
 
 import { chatApi, chatSocket } from '@/services/chat'
 import type { ChatSocketHandlers, ConversationDetail, TimelineMessage } from '@/services/chat'
-import { buildParticipantLookup, syncItemToTimeline } from '@/lib/chat/timeline-from-sync'
+import {
+  buildParticipantLookup,
+  resolveSelfParticipantId,
+  syncItemToTimeline
+} from '@/lib/chat/timeline-from-sync'
 import { readConfirmedAfterSeq, writeConfirmedAfterSeq } from '@/lib/chat/confirmed-after-seq'
 import {
   chatKeys,
@@ -20,18 +24,41 @@ import { isGiftMessage } from '@/lib/chat/gift-segment'
 /** Gaps larger than one sync page belong to Timeline history, not the live window. */
 const LIVE_SYNC_APPLY_MAX_GAP = 100
 
+function maxTimelineSeq(items: TimelineMessage[]): number {
+  return items.reduce((max, m) => Math.max(max, Number(m.timelineSeq) || 0), 0)
+}
+
+function preserveSelfSender(prev: TimelineMessage, next: TimelineMessage): TimelineMessage {
+  if (
+    prev.sender.isSelf &&
+    !next.sender.isSelf &&
+    prev.sender.participantId === next.sender.participantId
+  ) {
+    return { ...next, sender: { ...next.sender, isSelf: true } }
+  }
+
+  return next
+}
+
 function mergeMessages(existing: TimelineMessage[], incoming: TimelineMessage[]): TimelineMessage[] {
   const map = new Map<string, TimelineMessage>()
 
   for (const m of [...existing, ...incoming]) {
     const prev = map.get(m.id)
 
+    if (!prev) {
+      map.set(m.id, m)
+      continue
+    }
+
     if (prev && m.quote === undefined && prev.quote !== undefined) {
-      map.set(m.id, { ...m, quote: prev.quote })
-    } else if (prev?._clientPending && !m._clientPending) {
-      map.set(m.id, m)
+      map.set(m.id, preserveSelfSender(prev, { ...m, quote: prev.quote }))
+    } else if (prev._clientPending && !m._clientPending) {
+      const next =
+        m.quote === undefined && prev.quote !== undefined ? { ...m, quote: prev.quote } : m
+      map.set(m.id, preserveSelfSender(prev, next))
     } else {
-      map.set(m.id, m)
+      map.set(m.id, preserveSelfSender(prev, m))
     }
   }
 
@@ -97,7 +124,11 @@ export function useConversationRealtime(
           const pages = [...data.pages]
           const newest = pages[0]
           if (newest.pageInfo?.hasNewer) {
-            return old
+            const incomingMax = maxTimelineSeq(incoming)
+            const pageMax = maxTimelineSeq(newest.items)
+            if (incomingMax <= pageMax) {
+              return old
+            }
           }
 
           pages[0] = { ...newest, items: mergeMessages(newest.items, incoming) }
@@ -107,17 +138,22 @@ export function useConversationRealtime(
       )
     }
 
-    const participantLookup = (): ReturnType<typeof buildParticipantLookup> => {
-      const detail = queryClient.getQueryData<ConversationDetail>(chatKeys.conversation(conversationId))
+    const conversationDetail = (): ConversationDetail | undefined =>
+      queryClient.getQueryData<ConversationDetail>(chatKeys.conversation(conversationId))
 
-      return buildParticipantLookup(detail?.participants)
-    }
+    const participantLookup = (): ReturnType<typeof buildParticipantLookup> =>
+      buildParticipantLookup(conversationDetail()?.participants)
+
+    const selfParticipantId = (): string | null =>
+      resolveSelfParticipantId(memberParticipantIdRef.current, {
+        selfParticipantId: conversationDetail()?.selfParticipantId,
+        participants: conversationDetail()?.participants
+      })
 
     const enrichAndApply = (items: Parameters<typeof syncItemToTimeline>[0][]) => {
       const lookup = participantLookup()
-      const messages = items.map(item =>
-        syncItemToTimeline(item, memberParticipantIdRef.current, lookup)
-      )
+      const selfId = selfParticipantId()
+      const messages = items.map(item => syncItemToTimeline(item, selfId, lookup))
 
       applyMessages(messages)
     }
@@ -181,11 +217,7 @@ export function useConversationRealtime(
       },
       onSyncItem: item => {
         if (cancelled) return
-        const msg = syncItemToTimeline(
-          item,
-          memberParticipantIdRef.current,
-          participantLookup()
-        )
+        const msg = syncItemToTimeline(item, selfParticipantId(), participantLookup())
 
         if (!syncedRef.current) pendingBeforeSync.push(msg)
         else {

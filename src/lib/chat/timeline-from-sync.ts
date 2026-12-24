@@ -4,7 +4,12 @@ import { formatUtcInTimezone } from '@/lib/chat/format-message-time'
 
 export type ParticipantLookup = Map<
   string,
-  { displayName: string; givenName?: string | null; avatarUrl?: string | null }
+  {
+    displayName: string
+    givenName?: string | null
+    avatarUrl?: string | null
+    isSelfParticipant?: boolean
+  }
 >
 
 export function buildParticipantLookup(
@@ -16,11 +21,26 @@ export function buildParticipantLookup(
     map.set(p.id, {
       displayName: p.displayName,
       givenName: p.givenName ?? null,
-      avatarUrl: p.avatarUrl ?? null
+      avatarUrl: p.avatarUrl ?? null,
+      isSelfParticipant: p.isSelf === true
     })
   }
 
   return map
+}
+
+export function resolveSelfParticipantId(
+  memberParticipantId: string | null,
+  options?: {
+    selfParticipantId?: string | null
+    participants?: ConversationDetail['participants']
+  }
+): string | null {
+  if (memberParticipantId) return memberParticipantId
+  if (options?.selfParticipantId) return options.selfParticipantId
+  const bound = options?.participants?.find(p => p.isSelf === true)
+
+  return bound?.id ?? null
 }
 
 export function syncItemToTimeline(
@@ -40,7 +60,9 @@ export function syncItemToTimeline(
       displayName: meta?.displayName ?? '…',
       givenName: meta?.givenName ?? null,
       avatarUrl: meta?.avatarUrl ?? null,
-      isSelf: Boolean(memberParticipantId && item.participantId === memberParticipantId)
+      isSelf: Boolean(
+        (memberParticipantId && item.participantId === memberParticipantId) || meta?.isSelfParticipant
+      )
     },
     sentAt: item.sentAt,
     sentAtLocal: wall.sentAtLocal,

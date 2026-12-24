@@ -16,10 +16,14 @@ import {
 } from './mock-read-state'
 import {
   DEFAULT_MARKED_MESSAGE_MARKS,
+  type AddEmoticonFavoriteInput,
+  type ChatImageKind,
   type ChatLibraryImageUpload,
   type ChatSession,
   type ChatV1Api,
   type ConversationAlbumItem,
+  type EmoticonFavoriteItem,
+  type EmoticonFavoritesPage,
   type ConversationAlbumPage,
   type ConversationListItem,
   type ImportBatch,
@@ -152,6 +156,7 @@ const hiddenAlbumItemIds = new Set<string>()
 /** Library-only media (POST library-images); not timeline messages. */
 type MockLibraryItem = ConversationAlbumItem & { conversationId: string }
 const libraryItemsStore: MockLibraryItem[] = []
+const emoticonFavoritesStore: EmoticonFavoriteItem[] = []
 const importBatchesStore: Record<string, ImportBatch> = {}
 const lastImportTextByConversation: Record<string, string> = {}
 
@@ -179,11 +184,43 @@ return true
   })
 }
 
-function isGifImageSegment(seg: { type: string; raw?: string; mimeType?: string }): boolean {
+function isGifImageSegment(seg: {
+  type: string
+  raw?: string
+  mimeType?: string
+  imageKind?: ChatImageKind
+}): boolean {
   if (seg.type !== 'image') return false
   if (seg.mimeType === 'image/gif') return true
 
   return (seg.raw ?? '').toLowerCase().endsWith('.gif')
+}
+
+function segmentImageKind(seg: {
+  type: string
+  raw?: string
+  mimeType?: string
+  imageKind?: ChatImageKind
+  assetKey?: string
+}): ChatImageKind {
+  if (seg.type !== 'image') return 'photo'
+  if (seg.imageKind === 'emoticon' || seg.imageKind === 'photo') return seg.imageKind
+  if (isGifImageSegment(seg)) return 'emoticon'
+
+  return 'photo'
+}
+
+function albumItemImageKind(item: ConversationAlbumItem): ChatImageKind {
+  if (item.imageKind === 'emoticon' || item.imageKind === 'photo') return item.imageKind
+  if (item.mimeType === 'image/gif' || (item.assetKey ?? '').toLowerCase().endsWith('.gif')) {
+    return 'emoticon'
+  }
+
+  return 'photo'
+}
+
+function mockFavoriteForAssetKey(assetKey: string): boolean {
+  return emoticonFavoritesStore.some(f => f.assetKey === assetKey)
 }
 
 async function listMockConversationMedia(
@@ -202,11 +239,15 @@ async function listMockConversationMedia(
 
     return (m.segments ?? []).flatMap((seg, segmentIndex) => {
       if (seg.type !== 'image') return []
-      const gif = isGifImageSegment(seg)
-      if (kind === 'album' ? gif : !gif) return []
+      const emoticon = segmentImageKind(seg)
+      if (kind === 'album' ? emoticon === 'emoticon' : emoticon !== 'emoticon') return []
       const id = `${m.id}:${segmentIndex}`
       if (hiddenAlbumItemIds.has(id)) return []
       const mimeType = 'mimeType' in seg ? seg.mimeType : undefined
+      const assetKey =
+        'assetKey' in seg && seg.assetKey
+          ? seg.assetKey
+          : String(seg.raw ?? '').replace(/^\[image:(.+)\]$/, '$1')
 
       return [
         {
@@ -215,9 +256,12 @@ async function listMockConversationMedia(
           messageId: m.id,
           segmentIndex,
           libraryItemId: null,
-          assetKey: seg.raw ?? '',
+          assetKey,
           assetUrl: seg.assetUrl ?? null,
           mimeType,
+          imageKind: segmentImageKind(seg),
+          favorited:
+            kind === 'emoticons' ? mockFavoriteForAssetKey(assetKey) : undefined,
           sentAtUtc: m.sentAt,
           sentAtLocal: m.sentAtLocal || m.sentAt,
           month,
@@ -231,11 +275,14 @@ async function listMockConversationMedia(
     .filter(item => {
       if (item.conversationId !== params.conversationId) return false
       if (hiddenAlbumItemIds.has(item.id)) return false
-      const gif =
-        item.mimeType === 'image/gif' || (item.assetKey ?? '').toLowerCase().endsWith('.gif')
-      return kind === 'album' ? !gif : gif
+      const emoticon = albumItemImageKind(item)
+      return kind === 'album' ? emoticon !== 'emoticon' : emoticon === 'emoticon'
     })
-    .map(({ conversationId: _cid, ...item }) => item)
+    .map(({ conversationId: _cid, ...item }) => ({
+      ...item,
+      favorited:
+        kind === 'emoticons' ? mockFavoriteForAssetKey(item.assetKey) : undefined
+    }))
 
   const allItems = [...libraryItems, ...messageItems].sort((a, b) =>
     b.sentAtUtc.localeCompare(a.sentAtUtc)
@@ -583,6 +630,104 @@ return {
     return { id, hidden: true as const }
   },
 
+  async listEmoticonFavorites(params) {
+    await delay()
+    const limit = Math.min(Math.max(params?.limit ?? 30, 1), 100)
+    const sorted = [...emoticonFavoritesStore].sort((a, b) =>
+      b.createdAtUtc.localeCompare(a.createdAtUtc) || b.id.localeCompare(a.id)
+    )
+    let start = 0
+    if (params?.cursor) {
+      const byId = sorted.findIndex(f => f.id === params.cursor)
+      if (byId >= 0) {
+        start = byId + 1
+      } else {
+        const pipe = params.cursor.indexOf('|')
+        const cursorId = pipe >= 0 ? params.cursor.slice(pipe + 1) : params.cursor
+        const byComposite = sorted.findIndex(
+          f => f.id === cursorId || `${f.createdAtUtc}|${f.id}` === params.cursor
+        )
+        start = byComposite >= 0 ? byComposite + 1 : 0
+      }
+    }
+    const slice = sorted.slice(start, start + limit)
+    const hasMore = start + slice.length < sorted.length
+    const last = slice[slice.length - 1]
+
+    return {
+      items: slice,
+      hasMore,
+      nextCursor:
+        hasMore && last ? `${last.createdAtUtc}|${last.id}` : null
+    } satisfies EmoticonFavoritesPage
+  },
+
+  async addEmoticonFavorite(conversationId, input: AddEmoticonFavoriteInput) {
+    await delay()
+    let assetKey = ''
+    let mimeType = 'image/gif'
+
+    if (input.source === 'library') {
+      const lib = libraryItemsStore.find(
+        i => i.conversationId === conversationId && i.libraryItemId === input.libraryItemId
+      )
+      if (!lib || albumItemImageKind(lib) !== 'emoticon') {
+        throw new Error('NOT_FOUND')
+      }
+      assetKey = lib.assetKey
+      mimeType = lib.mimeType ?? mimeType
+    } else {
+      const m = (messagesStore[conversationId] ?? []).find(msg => msg.id === input.messageId)
+      const seg = m?.segments?.[input.segmentIndex]
+      if (!seg || seg.type !== 'image' || segmentImageKind(seg) !== 'emoticon') {
+        throw new Error('NOT_FOUND')
+      }
+      assetKey =
+        'assetKey' in seg && seg.assetKey
+          ? seg.assetKey
+          : String(seg.raw).replace(/^\[image:(.+)\]$/, '$1')
+      mimeType = 'mimeType' in seg && seg.mimeType ? seg.mimeType : mimeType
+    }
+
+    let existing = emoticonFavoritesStore.find(f => f.assetKey === assetKey)
+    if (!existing) {
+      existing = {
+        id: `fav-${Date.now()}`,
+        assetKey,
+        assetUrl: mockImageUrls[assetKey] ?? null,
+        mimeType,
+        sourceConversationId: conversationId,
+        createdAtUtc: new Date().toISOString()
+      }
+      emoticonFavoritesStore.unshift(existing)
+    }
+
+    return existing
+  },
+
+  async removeEmoticonFavorite(favoriteId) {
+    await delay()
+    const idx = emoticonFavoritesStore.findIndex(f => f.id === favoriteId)
+    if (idx < 0) throw new Error('NOT_FOUND')
+    emoticonFavoritesStore.splice(idx, 1)
+
+    return { id: favoriteId, removed: true as const }
+  },
+
+  async sendEmoticonFavorite(conversationId, favoriteId, options) {
+    await delay()
+    const fav = emoticonFavoritesStore.find(f => f.id === favoriteId)
+    if (!fav) throw new Error('NOT_FOUND')
+
+    return this.sendLiveMessage({
+      conversationId,
+      body: '',
+      imageKeys: [fav.assetKey],
+      clientMessageId: options?.clientMessageId,
+      idempotencyKey: options?.idempotencyKey ?? `fav-send-${Date.now()}`
+    })
+  },
+
   async getTimelineDays(conversationId) {
     await delay()
 
@@ -609,7 +754,7 @@ return {
     })
   },
 
-  async uploadLibraryImages(conversationId, files) {
+  async uploadLibraryImages(conversationId, files, imageKind = 'photo') {
     await delay(150)
     const now = new Date()
     const sentAtUtc = now.toISOString()
@@ -622,6 +767,8 @@ return {
       const objectKey = `mock-library/${conversationId}/${Date.now()}-${index}-${file.name}`
       const url = URL.createObjectURL(file)
       const mimeType = file.type || 'image/jpeg'
+      const resolvedKind: ChatImageKind =
+        imageKind === 'emoticon' || mimeType === 'image/gif' ? 'emoticon' : 'photo'
       mockImageUrls[objectKey] = url
       mockImageMimes[objectKey] = mimeType
       libraryItemsStore.unshift({
@@ -634,6 +781,7 @@ return {
         assetKey: objectKey,
         assetUrl: url,
         mimeType,
+        imageKind: resolvedKind,
         sentAtUtc,
         sentAtLocal,
         month,
@@ -788,11 +936,18 @@ return {
           }
         }
 
+        const resolvedMime = mimeType ?? 'image/jpeg'
+        const imageKind: ChatImageKind =
+          resolvedMime === 'image/gif' || key.toLowerCase().endsWith('.gif')
+            ? 'emoticon'
+            : 'photo'
+
         return {
           type: 'image' as const,
           raw: key.startsWith('[image:') ? key : `[image:${key}]`,
           assetUrl,
-          mimeType: mimeType ?? 'image/gif'
+          mimeType: resolvedMime,
+          imageKind
         }
       })
       const textPart = input.body.trim()

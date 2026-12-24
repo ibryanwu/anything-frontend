@@ -100,6 +100,8 @@ export type GiftSegment = {
   thumbnailUrl: string | null
 }
 
+export type ChatImageKind = 'photo' | 'emoticon'
+
 export type MessageSegment =
   | { type: 'text'; raw: string; text: string }
   | {
@@ -110,7 +112,14 @@ export type MessageSegment =
       assetUrl?: string | null
       assetKey?: string | null
     }
-  | { type: 'image'; raw: string; assetUrl?: string | null; mimeType?: string }
+  | {
+      type: 'image'
+      raw: string
+      assetUrl?: string | null
+      mimeType?: string
+      imageKind?: ChatImageKind
+      assetKey?: string
+    }
   | GiftSegment
   | { type: string; raw: string; text?: string; label?: string; assetUrl?: string | null }
 
@@ -648,11 +657,33 @@ export type ConversationAlbumItem = {
   assetKey: string
   assetUrl: string | null
   mimeType?: string
+  imageKind?: ChatImageKind
+  /** Present on emoticon list items when the viewer has favorited this assetKey. */
+  favorited?: boolean
   sentAtUtc: string
   sentAtLocal: string
   month: string
   participantId: string | null
 }
+
+export type EmoticonFavoriteItem = {
+  id: string
+  assetKey: string
+  assetUrl: string | null
+  mimeType: string
+  sourceConversationId: string
+  createdAtUtc: string
+}
+
+export type EmoticonFavoritesPage = {
+  items: EmoticonFavoriteItem[]
+  hasMore: boolean
+  nextCursor: string | null
+}
+
+export type AddEmoticonFavoriteInput =
+  | { source: 'message'; messageId: string; segmentIndex: number }
+  | { source: 'library'; libraryItemId: string }
 
 export type ConversationAlbumMonthGroup = {
   month: string
@@ -722,7 +753,25 @@ export type ChatV1Api = {
   uploadMessageImage: (conversationId: string, file: File) => Promise<ChatMessageImageUpload>
   uploadMessageImages: (conversationId: string, files: File[]) => Promise<ChatMessageImageUpload[]>
   /** Album/emoticon Tab 入库；不发时间线气泡. */
-  uploadLibraryImages: (conversationId: string, files: File[]) => Promise<ChatLibraryImageUpload[]>
+  uploadLibraryImages: (
+    conversationId: string,
+    files: File[],
+    imageKind?: ChatImageKind
+  ) => Promise<ChatLibraryImageUpload[]>
+  listEmoticonFavorites: (params?: {
+    limit?: number
+    cursor?: string
+  }) => Promise<EmoticonFavoritesPage>
+  addEmoticonFavorite: (
+    conversationId: string,
+    input: AddEmoticonFavoriteInput
+  ) => Promise<EmoticonFavoriteItem>
+  removeEmoticonFavorite: (favoriteId: string) => Promise<{ id: string; removed: true }>
+  sendEmoticonFavorite: (
+    conversationId: string,
+    favoriteId: string,
+    options?: { clientMessageId?: string; idempotencyKey?: string }
+  ) => Promise<TimelineMessage>
   uploadAvatar: (file: File) => Promise<ChatAvatarUpload>
   messageSync: (params: MessageSyncParams) => Promise<MessageSyncPage>
   setMessageAction: (conversationId: string, messageId: string, action: MessageAction) => Promise<void>

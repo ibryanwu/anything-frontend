@@ -13,7 +13,7 @@
 | 项 | 相册 | 表情 |
 |---|---|---|
 | 名称 | **相册**（会话内**静态图片**库） | **表情**（会话内 **GIF 动图**库） |
-| 范围 | **已发送消息**里的 `image` 非 GIF + **库内**静态图（见 §3.4） | **已发送消息**里的 GIF + **库内** GIF |
+| 范围 | **已发送消息** / 库内且 `imageKind=photo`（含历史非 GIF） | **已发送消息** / 库内且 `imageKind=emoticon`（含历史 GIF 与表情 Tab 上传的静态图） |
 | 不含 | GIF；对话框 `message-images` 草稿（未入库）；已隐藏项 | 静态图；`message-images` 草稿；已隐藏项 |
 | 列表 | `GET .../album` | `GET .../emoticons` |
 | 入库上传 | `POST .../library-images`（**不发**时间线气泡） | 同左（GIF 自动进表情） |

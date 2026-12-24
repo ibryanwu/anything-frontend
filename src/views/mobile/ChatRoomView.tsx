@@ -88,6 +88,8 @@ type Dict = {
     send: string
     uploadPhoto?: string
     emoji?: string
+    favoriteEmoticonsTab?: string
+    favoriteEmoticonsEmpty?: string
     gift?: string
     settings: string
     allConversations?: string
@@ -341,6 +343,8 @@ function ChatRoomViewContent({
     pasteAlbumHint:
       dictionary.chat.markedFilter?.pasteAlbumHint ?? '长按此处粘贴图片，或按 Cmd/Ctrl+V',
     cancelEmoticonAdd: dictionary.chat.markedFilter?.cancelEmoticonAdd ?? '取消',
+    allEmoticons: dictionary.chat.markedFilter?.allEmoticons ?? '全部',
+    emoticonFavorites: dictionary.chat.markedFilter?.emoticonFavorites ?? '收藏',
     marks: {
       LIKE: '点赞',
       FAVORITE: '收藏',
@@ -935,6 +939,10 @@ function ChatRoomViewContent({
         sendLabel={dictionary.chat.send}
         photoLabel={dictionary.chat.uploadPhoto ?? '照片'}
         emojiLabel={dictionary.chat.emoji ?? '表情'}
+        favoriteEmoticonsTabLabel={dictionary.chat.favoriteEmoticonsTab ?? '收藏的表情'}
+        favoriteEmoticonsEmptyLabel={
+          dictionary.chat.favoriteEmoticonsEmpty ?? '暂无收藏的表情'
+        }
         giftLabel={dictionary.chat.gift ?? '礼物'}
         errorDict={dictionary.chat.errors}
         disabled={sendMessage.isPending}

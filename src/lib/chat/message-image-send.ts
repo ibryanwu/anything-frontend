@@ -1,5 +1,9 @@
 import { chatApi } from '@/services/chat'
-import type { ChatLibraryImageUpload, ChatMessageImageUpload } from '@/services/chat'
+import type {
+  ChatImageKind,
+  ChatLibraryImageUpload,
+  ChatMessageImageUpload
+} from '@/services/chat'
 
 export const MAX_MESSAGE_IMAGE_BYTES = 10 * 1024 * 1024
 
@@ -87,9 +91,10 @@ export async function uploadConversationImages(
 /** Album / emoticon Tab 入库; does not create a timeline bubble. */
 export async function uploadLibraryImages(
   conversationId: string,
-  files: File[]
+  files: File[],
+  imageKind?: ChatImageKind
 ): Promise<ChatLibraryImageUpload[]> {
-  return chatApi.uploadLibraryImages(conversationId, files)
+  return chatApi.uploadLibraryImages(conversationId, files, imageKind)
 }
 
 export async function uploadAndSendImages(params: {

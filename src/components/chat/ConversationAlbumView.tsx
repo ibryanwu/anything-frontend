@@ -19,6 +19,8 @@ import AddOutlinedIcon from '@mui/icons-material/AddOutlined'
 import BrokenImageOutlinedIcon from '@mui/icons-material/BrokenImageOutlined'
 import ContentPasteOutlinedIcon from '@mui/icons-material/ContentPasteOutlined'
 import PhotoOutlinedIcon from '@mui/icons-material/PhotoOutlined'
+import StarIcon from '@mui/icons-material/Star'
+import StarBorderIcon from '@mui/icons-material/StarBorder'
 import { toast } from 'react-toastify'
 import { useTheme } from '@mui/material/styles'
 
@@ -26,8 +28,12 @@ import AlbumImageLightbox from '@/components/chat/AlbumImageLightbox'
 import { CHAT_C, chatPortalDrawerPaperSx } from '@/components/chat/chat-color-vars'
 import { CHAT_UI, chatBottomDrawerChromeSx } from '@/components/chat/chat-ui-tokens'
 import {
+  useAddEmoticonFavorite,
   useConversationAlbum,
+  useEmoticonFavorites,
   useHideAlbumItem,
+  useRemoveEmoticonFavorite,
+  useSendEmoticonFavorite,
   useSendLiveMessage,
   type ConversationMediaKind
 } from '@/hooks/chat/use-chat-queries'
@@ -42,7 +48,7 @@ import {
   uploadLibraryImages
 } from '@/lib/chat/message-image-send'
 import { ChatV1HttpError } from '@/services/chat'
-import type { ConversationAlbumItem } from '@/services/chat'
+import type { ConversationAlbumItem, EmoticonFavoriteItem } from '@/services/chat'
 
 type Props = {
   conversationId: string
@@ -62,7 +68,11 @@ type Props = {
   onNavigate?: (messageId: string) => void
   /** After emoticon GIF is sent to the conversation (close drawer / return to timeline). */
   onEmoticonSent?: () => void
+  allEmoticonsLabel?: string
+  emoticonFavoritesLabel?: string
 }
+
+type EmoticonPanel = 'all' | 'favorites'
 
 const COPY: Record<
   ConversationMediaKind,
@@ -80,8 +90,12 @@ const COPY: Record<
   }
 }
 
-const GIF_ACCEPT = 'image/gif,.gif'
+const EMOTICON_ACCEPT = 'image/jpeg,image/png,image/gif,.jpg,.jpeg,.png,.gif'
 const ALBUM_ACCEPT = 'image/jpeg,image/png,.jpg,.jpeg,.png'
+
+async function isEmoticonUploadFile(file: File): Promise<boolean> {
+  return (await isGifFile(file)) || (await isStaticImageFile(file))
+}
 
 export default function ConversationAlbumView({
   conversationId,
@@ -98,19 +112,32 @@ export default function ConversationAlbumView({
   cancelLabel = '取消',
   errorDict,
   onNavigate,
-  onEmoticonSent
+  onEmoticonSent,
+  allEmoticonsLabel = '全部',
+  emoticonFavoritesLabel = '收藏'
 }: Props) {
   const theme = useTheme()
   const chatMode = theme.palette.mode === 'dark' ? 'dark' : 'light'
   const portalSheetSx = chatPortalDrawerPaperSx(chatMode)
   const copy = COPY[kind]
-  const fileAccept = kind === 'emoticons' ? GIF_ACCEPT : ALBUM_ACCEPT
+  const fileAccept = kind === 'emoticons' ? EMOTICON_ACCEPT : ALBUM_ACCEPT
+  const [emoticonPanel, setEmoticonPanel] = useState<EmoticonPanel>('all')
   const resolvedPasteHint =
     pasteHintLabel ??
     (kind === 'emoticons'
-      ? '长按此处粘贴 GIF，或按 Cmd/Ctrl+V'
+      ? '长按此处粘贴图片或 GIF，或按 Cmd/Ctrl+V'
       : '长按此处粘贴图片，或按 Cmd/Ctrl+V')
-  const album = useConversationAlbum(conversationId, { enabled, limit: 30, kind })
+  const album = useConversationAlbum(conversationId, {
+    enabled: enabled && (kind !== 'emoticons' || emoticonPanel === 'all'),
+    limit: 30,
+    kind
+  })
+  const favorites = useEmoticonFavorites({
+    enabled: enabled && kind === 'emoticons'
+  })
+  const addEmoticonFavorite = useAddEmoticonFavorite(conversationId)
+  const removeEmoticonFavorite = useRemoveEmoticonFavorite(conversationId)
+  const sendEmoticonFavorite = useSendEmoticonFavorite(conversationId)
   const hideAlbumItem = useHideAlbumItem(conversationId)
   const sendMessage = useSendLiveMessage(conversationId)
   const [viewerIndex, setViewerIndex] = useState<number | null>(null)
@@ -128,10 +155,46 @@ export default function ConversationAlbumView({
     [album.data?.pages]
   )
 
-  const flatItems = useMemo(
-    () => months.flatMap(group => group.items),
-    [months]
+  const favoriteItems = useMemo(
+    () => favorites.data?.pages.flatMap(page => page.items) ?? [],
+    [favorites.data?.pages]
   )
+
+  const favoriteIdByAssetKey = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const f of favoriteItems) {
+      map.set(f.assetKey, f.id)
+    }
+
+    return map
+  }, [favoriteItems])
+
+  const favoriteAlbumItems = useMemo((): ConversationAlbumItem[] => {
+    return favoriteItems.map((f: EmoticonFavoriteItem) => ({
+      id: f.id,
+      source: 'library',
+      messageId: null,
+      segmentIndex: null,
+      libraryItemId: null,
+      assetKey: f.assetKey,
+      assetUrl: f.assetUrl,
+      mimeType: f.mimeType,
+      imageKind: 'emoticon',
+      favorited: true,
+      sentAtUtc: f.createdAtUtc,
+      sentAtLocal: f.createdAtUtc.slice(0, 19),
+      month: f.createdAtUtc.slice(0, 7),
+      participantId: null
+    }))
+  }, [favoriteItems])
+
+  const flatItems = useMemo(() => {
+    if (kind === 'emoticons' && emoticonPanel === 'favorites') {
+      return favoriteAlbumItems
+    }
+
+    return months.flatMap(group => group.items)
+  }, [emoticonPanel, favoriteAlbumItems, kind, months])
 
   const indexById = useMemo(() => {
     const map = new Map<string, number>()
@@ -149,11 +212,15 @@ export default function ConversationAlbumView({
 
     const observer = new IntersectionObserver(
       entries => {
-        if (
-          entries[0]?.isIntersecting &&
-          album.hasNextPage &&
-          !album.isFetchingNextPage
-        ) {
+        if (!entries[0]?.isIntersecting) return
+        if (kind === 'emoticons' && emoticonPanel === 'favorites') {
+          if (favorites.hasNextPage && !favorites.isFetchingNextPage) {
+            void favorites.fetchNextPage()
+          }
+
+          return
+        }
+        if (album.hasNextPage && !album.isFetchingNextPage) {
           void album.fetchNextPage()
         }
       },
@@ -163,11 +230,25 @@ export default function ConversationAlbumView({
     observer.observe(el)
 
     return () => observer.disconnect()
-  }, [enabled, album.hasNextPage, album.isFetchingNextPage, album.fetchNextPage])
+  }, [
+    enabled,
+    album.hasNextPage,
+    album.isFetchingNextPage,
+    album.fetchNextPage,
+    emoticonPanel,
+    favorites.hasNextPage,
+    favorites.isFetchingNextPage,
+    favorites.fetchNextPage,
+    kind
+  ])
 
   const handleRefresh = () => {
     setBrokenIds({})
-    void album.refetch()
+    if (kind === 'emoticons' && emoticonPanel === 'favorites') {
+      void favorites.refetch()
+    } else {
+      void album.refetch()
+    }
   }
 
   const closeAddSheet = useCallback(() => {
@@ -177,8 +258,9 @@ export default function ConversationAlbumView({
 
   const mapUploadError = useCallback(
     (e: unknown) => {
-      const invalidLabel = kind === 'emoticons' ? '请选择有效的 GIF' : '请选择有效的图片'
-      const formatLabel = kind === 'emoticons' ? '仅支持合法 GIF' : '仅支持 JPEG / PNG'
+      const invalidLabel = kind === 'emoticons' ? '请选择有效的图片' : '请选择有效的图片'
+      const formatLabel =
+        kind === 'emoticons' ? '仅支持 JPEG / PNG / GIF' : '仅支持 JPEG / PNG'
       if (e instanceof Error && e.message === 'UPLOAD_EMPTY') {
         toast.error(invalidLabel)
         return
@@ -208,7 +290,7 @@ export default function ConversationAlbumView({
     async (images: File[]) => {
       for (const f of images) {
         if (kind === 'emoticons') {
-          if (await isGifFile(f)) return f
+          if (await isEmoticonUploadFile(f)) return f
         } else if (await isStaticImageFile(f)) {
           return f
         }
@@ -225,8 +307,8 @@ export default function ConversationAlbumView({
 
       const isEmoticon = kind === 'emoticons'
       if (isEmoticon) {
-        if (!(await isGifFile(file))) {
-          toast.error('仅支持 GIF 动图')
+        if (!(await isEmoticonUploadFile(file))) {
+          toast.error('仅支持 JPEG / PNG / GIF')
           return
         }
       } else if (!(await isStaticImageFile(file))) {
@@ -245,7 +327,11 @@ export default function ConversationAlbumView({
       addingRef.current = true
       setAdding(true)
       try {
-        const uploaded = await uploadLibraryImages(conversationId, [file])
+        const uploaded = await uploadLibraryImages(
+          conversationId,
+          [file],
+          isEmoticon ? 'emoticon' : 'photo'
+        )
         if (!uploaded[0]?.objectKey) {
           throw new Error('UPLOAD_EMPTY')
         }
@@ -273,7 +359,9 @@ export default function ConversationAlbumView({
       }
       const file = await pickEligibleFile(images)
       if (!file) {
-        toast.error(kind === 'emoticons' ? '表情新增仅支持 GIF' : '相册新增仅支持 JPEG / PNG')
+        toast.error(
+          kind === 'emoticons' ? '表情新增仅支持 JPEG / PNG / GIF' : '相册新增仅支持 JPEG / PNG'
+        )
         return false
       }
       await addMediaFromFile(file)
@@ -363,12 +451,61 @@ export default function ConversationAlbumView({
     }
   }
 
-  const handleSendMedia = async (item: ConversationAlbumItem) => {
-    if (sendMessage.isPending || adding || !item.assetKey) return
+  const handleToggleFavorite = async (
+    item: ConversationAlbumItem,
+    e: React.MouseEvent | React.KeyboardEvent
+  ) => {
+    e.stopPropagation()
+    e.preventDefault()
+    if (addEmoticonFavorite.isPending || removeEmoticonFavorite.isPending) return
 
     try {
-      // Reuse conversation media key; skip message-images / library-images upload.
-      await sendMessage.mutateAsync({ body: '', imageKeys: [item.assetKey] })
+      if (item.favorited) {
+        const favoriteId = favoriteIdByAssetKey.get(item.assetKey)
+        if (!favoriteId) {
+          await favorites.refetch()
+          return
+        }
+        await removeEmoticonFavorite.mutateAsync(favoriteId)
+        toast.success('已取消收藏')
+        return
+      }
+
+      if (emoticonPanel === 'favorites') return
+
+      const isLibrary =
+        item.source === 'library' ||
+        Boolean(item.libraryItemId) ||
+        item.id.startsWith('library:')
+      if (isLibrary) {
+        const libraryItemId = item.libraryItemId ?? item.id.replace(/^library:/, '')
+        await addEmoticonFavorite.mutateAsync({
+          source: 'library',
+          libraryItemId
+        })
+      } else if (item.messageId != null && item.segmentIndex != null) {
+        await addEmoticonFavorite.mutateAsync({
+          source: 'message',
+          messageId: item.messageId,
+          segmentIndex: item.segmentIndex
+        })
+      }
+      toast.success('已收藏')
+    } catch (err) {
+      const code = err instanceof ChatV1HttpError ? err.code : 'UNKNOWN'
+      toast.error(chatErrorMessage(code, errorDict))
+    }
+  }
+
+  const handleSendMedia = async (item: ConversationAlbumItem) => {
+    if (sendMessage.isPending || sendEmoticonFavorite.isPending || adding || !item.assetKey) return
+
+    try {
+      if (kind === 'emoticons' && emoticonPanel === 'favorites') {
+        await sendEmoticonFavorite.mutateAsync(item.id)
+      } else {
+        await sendMessage.mutateAsync({ body: '', imageKeys: [item.assetKey] })
+      }
       setViewerIndex(null)
       onEmoticonSent?.()
     } catch (e) {
@@ -385,6 +522,95 @@ export default function ConversationAlbumView({
     const file = files?.[0]
     if (!file) return
     void addMediaFromFile(file)
+  }
+
+  const renderGridItem = (item: ConversationAlbumItem, showFavoriteStar: boolean) => {
+    const broken = !item.assetUrl || Boolean(brokenIds[item.id])
+
+    return (
+      <Box
+        key={item.id}
+        role='button'
+        tabIndex={0}
+        onClick={() => {
+          const idx = indexById.get(item.id)
+          if (idx !== undefined) setViewerIndex(idx)
+        }}
+        onKeyDown={e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            const idx = indexById.get(item.id)
+            if (idx !== undefined) setViewerIndex(idx)
+          }
+        }}
+        sx={{
+          position: 'relative',
+          aspectRatio: '1 / 1',
+          borderRadius: '6px',
+          overflow: 'hidden',
+          bgcolor: CHAT_C.surfaceHover,
+          cursor: 'pointer',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center'
+        }}
+      >
+        {broken ? (
+          <BrokenImageOutlinedIcon
+            sx={{ fontSize: 24, color: CHAT_C.textSecondary, opacity: 0.6 }}
+          />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={item.assetUrl!}
+            alt=''
+            loading='lazy'
+            draggable={false}
+            onError={() =>
+              setBrokenIds(prev => (prev[item.id] ? prev : { ...prev, [item.id]: true }))
+            }
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              display: 'block'
+            }}
+          />
+        )}
+        {showFavoriteStar ? (
+          <Box
+            component='span'
+            role='button'
+            tabIndex={-1}
+            aria-label={item.favorited ? '取消收藏' : '收藏'}
+            onClick={e => void handleToggleFavorite(item, e)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' || e.key === ' ') void handleToggleFavorite(item, e)
+            }}
+            sx={{
+              position: 'absolute',
+              right: 4,
+              bottom: 4,
+              width: 28,
+              height: 28,
+              borderRadius: '50%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              bgcolor: 'rgba(0,0,0,0.45)',
+              color: item.favorited ? '#ffc107' : 'rgba(255,255,255,0.92)',
+              zIndex: 1
+            }}
+          >
+            {item.favorited ? (
+              <StarIcon sx={{ fontSize: 18 }} />
+            ) : (
+              <StarBorderIcon sx={{ fontSize: 18 }} />
+            )}
+          </Box>
+        ) : null}
+      </Box>
+    )
   }
 
   const addCell = (
@@ -437,7 +663,35 @@ export default function ConversationAlbumView({
     </Box>
   )
 
-  if (album.isLoading) {
+  const listLoading =
+    kind === 'emoticons' && emoticonPanel === 'favorites'
+      ? favorites.isLoading
+      : album.isLoading
+
+  const listError =
+    kind === 'emoticons' && emoticonPanel === 'favorites'
+      ? favorites.isError && !favorites.data?.pages?.length
+      : album.isError && !album.data?.pages?.length
+
+  useEffect(() => {
+    if (!enabled) return
+    const loadMoreFailed =
+      kind === 'emoticons' && emoticonPanel === 'favorites'
+        ? favorites.isFetchNextPageError
+        : album.isFetchNextPageError
+    if (loadMoreFailed) {
+      toast.error(copy.loadError)
+    }
+  }, [
+    album.isFetchNextPageError,
+    copy.loadError,
+    emoticonPanel,
+    enabled,
+    favorites.isFetchNextPageError,
+    kind
+  ])
+
+  if (listLoading) {
     return (
       <Box
         sx={{
@@ -453,7 +707,7 @@ export default function ConversationAlbumView({
     )
   }
 
-  if (album.isError) {
+  if (listError) {
     return (
       <Box
         sx={{
@@ -476,7 +730,12 @@ export default function ConversationAlbumView({
     )
   }
 
-  const isEmpty = months.length === 0 && !album.hasNextPage
+  const isEmpty =
+    kind === 'emoticons' && emoticonPanel === 'favorites'
+      ? favoriteItems.length === 0 && !favorites.hasNextPage
+      : months.length === 0 && !album.hasNextPage
+
+  const showAddCell = kind !== 'emoticons' || emoticonPanel === 'all'
 
   return (
     <>
@@ -498,7 +757,55 @@ export default function ConversationAlbumView({
           pb: 'max(20px, env(safe-area-inset-bottom))'
         }}
       >
+        {kind === 'emoticons' ? (
+          <Box sx={{ display: 'flex', gap: 1, mb: 1.5 }}>
+            <Button
+              size='small'
+              variant={emoticonPanel === 'all' ? 'contained' : 'outlined'}
+              onClick={() => {
+                setEmoticonPanel('all')
+                setViewerIndex(null)
+              }}
+              sx={{ flex: 1, textTransform: 'none', fontSize: 13 }}
+            >
+              {allEmoticonsLabel}
+            </Button>
+            <Button
+              size='small'
+              variant={emoticonPanel === 'favorites' ? 'contained' : 'outlined'}
+              onClick={() => {
+                setEmoticonPanel('favorites')
+                setViewerIndex(null)
+              }}
+              sx={{ flex: 1, textTransform: 'none', fontSize: 13 }}
+            >
+              {emoticonFavoritesLabel}
+            </Button>
+          </Box>
+        ) : null}
+
         {isEmpty ? (
+          showAddCell ? (
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                gap: '4px'
+              }}
+            >
+              {addCell}
+            </Box>
+          ) : (
+            <Typography
+              variant='body2'
+              sx={{ color: CHAT_C.textSecondary, textAlign: 'center', py: 4 }}
+            >
+              {emoticonFavoritesLabel}为空
+            </Typography>
+          )
+        ) : null}
+
+        {kind === 'emoticons' && emoticonPanel === 'favorites' && !isEmpty ? (
           <Box
             sx={{
               display: 'grid',
@@ -506,11 +813,12 @@ export default function ConversationAlbumView({
               gap: '4px'
             }}
           >
-            {addCell}
+            {flatItems.map(item => renderGridItem(item, false))}
           </Box>
         ) : null}
 
-        {months.map((group, groupIndex) => (
+        {!(kind === 'emoticons' && emoticonPanel === 'favorites')
+          ? months.map((group, groupIndex) => (
           <Box key={group.month} sx={{ mb: 2.5 }}>
             <Typography
               variant='subtitle2'
@@ -530,66 +838,12 @@ export default function ConversationAlbumView({
                 gap: '4px'
               }}
             >
-              {groupIndex === 0 ? addCell : null}
-              {group.items.map(item => {
-                const broken = !item.assetUrl || Boolean(brokenIds[item.id])
-
-                return (
-                  <Box
-                    key={item.id}
-                    role='button'
-                    tabIndex={0}
-                    onClick={() => {
-                      const idx = indexById.get(item.id)
-                      if (idx !== undefined) setViewerIndex(idx)
-                    }}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault()
-                        const idx = indexById.get(item.id)
-                        if (idx !== undefined) setViewerIndex(idx)
-                      }
-                    }}
-                    sx={{
-                      position: 'relative',
-                      aspectRatio: '1 / 1',
-                      borderRadius: '6px',
-                      overflow: 'hidden',
-                      bgcolor: CHAT_C.surfaceHover,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center'
-                    }}
-                  >
-                    {broken ? (
-                      <BrokenImageOutlinedIcon
-                        sx={{ fontSize: 24, color: CHAT_C.textSecondary, opacity: 0.6 }}
-                      />
-                    ) : (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={item.assetUrl!}
-                        alt=''
-                        loading='lazy'
-                        draggable={false}
-                        onError={() =>
-                          setBrokenIds(prev => (prev[item.id] ? prev : { ...prev, [item.id]: true }))
-                        }
-                        style={{
-                          width: '100%',
-                          height: '100%',
-                          objectFit: 'cover',
-                          display: 'block'
-                        }}
-                      />
-                    )}
-                  </Box>
-                )
-              })}
+              {groupIndex === 0 && showAddCell ? addCell : null}
+              {group.items.map(item => renderGridItem(item, kind === 'emoticons'))}
             </Box>
           </Box>
-        ))}
+        ))
+          : null}
 
         <Box
           ref={sentinelRef}
@@ -600,12 +854,20 @@ export default function ConversationAlbumView({
             alignItems: 'center'
           }}
         >
-          {album.isFetchingNextPage ? (
+          {(kind === 'emoticons' && emoticonPanel === 'favorites'
+            ? favorites.isFetchingNextPage
+            : album.isFetchingNextPage) ? (
             <CircularProgress size={20} />
-          ) : album.hasNextPage ? (
+          ) : (kind === 'emoticons' && emoticonPanel === 'favorites'
+              ? favorites.hasNextPage
+              : album.hasNextPage) ? (
             <Button
               size='small'
-              onClick={() => void album.fetchNextPage()}
+              onClick={() =>
+                void (kind === 'emoticons' && emoticonPanel === 'favorites'
+                  ? favorites.fetchNextPage()
+                  : album.fetchNextPage())
+              }
               sx={{ color: CHAT_C.textSecondary, fontSize: 12 }}
             >
               加载更多
@@ -627,7 +889,7 @@ export default function ConversationAlbumView({
         hideBusy={hideAlbumItem.isPending}
         onHide={item => void handleHideItem(item)}
         sendLabel={sendLabel}
-        sendBusy={sendMessage.isPending || adding}
+        sendBusy={sendMessage.isPending || sendEmoticonFavorite.isPending || adding}
         onSend={item => void handleSendMedia(item)}
       />
 

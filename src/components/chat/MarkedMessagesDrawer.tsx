@@ -76,6 +76,8 @@ export type MarkedMessagesDrawerLabels = {
   pasteEmoticonHint?: string
   pasteAlbumHint?: string
   cancelEmoticonAdd?: string
+  allEmoticons?: string
+  emoticonFavorites?: string
   marks: Partial<Record<MarkFilterCode, string>>
 }
 
@@ -323,6 +325,8 @@ export default function MarkedMessagesDrawer({
                 : (labels.pasteAlbumHint ?? '长按此处粘贴图片，或按 Cmd/Ctrl+V')
             }
             cancelLabel={labels.cancelEmoticonAdd ?? '取消'}
+            allEmoticonsLabel={labels.allEmoticons ?? '全部'}
+            emoticonFavoritesLabel={labels.emoticonFavorites ?? '收藏'}
             errorDict={errorDict}
             onNavigate={messageId => {
               onClose()

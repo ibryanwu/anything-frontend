@@ -360,10 +360,13 @@ return Array.isArray(data) ? data : data.items
     return []
   },
 
-  async uploadLibraryImages(conversationId, files) {
+  async uploadLibraryImages(conversationId, files, imageKind) {
     const form = new FormData()
     for (const file of files) {
       form.append('files', file)
+    }
+    if (imageKind) {
+      form.append('imageKind', imageKind)
     }
 
     const data = await chatV1PostForm<{
@@ -546,6 +549,47 @@ return Array.isArray(data) ? data : data.items
     return chatV1Post<ConfirmImportBatchResult>(
       `/import-batches/${batchId}/confirm`,
       { expectedRevision },
+      withIdempotencyKey(idempotencyKey)
+    )
+  },
+
+  async listEmoticonFavorites(params) {
+    const data = await chatV1Get<import('./types').EmoticonFavoritesPage>(
+      '/emoticon-favorites',
+      {
+        params: {
+          ...(params?.limit != null ? { limit: params.limit } : {}),
+          ...(params?.cursor ? { cursor: params.cursor } : {})
+        }
+      }
+    )
+
+    return {
+      items: Array.isArray(data.items) ? data.items : [],
+      hasMore: Boolean(data.hasMore),
+      nextCursor: data.nextCursor ?? null
+    }
+  },
+
+  async addEmoticonFavorite(conversationId, input) {
+    return chatV1Post<import('./types').EmoticonFavoriteItem>(
+      `/conversations/${conversationId}/emoticon-favorites`,
+      input
+    )
+  },
+
+  async removeEmoticonFavorite(favoriteId) {
+    return chatV1Delete<{ id: string; removed: true }>(
+      `/emoticon-favorites/${favoriteId}`
+    )
+  },
+
+  async sendEmoticonFavorite(conversationId, favoriteId, options) {
+    const idempotencyKey = options?.idempotencyKey ?? createIdempotencyKey()
+
+    return chatV1Post<import('./types').TimelineMessage>(
+      `/conversations/${conversationId}/emoticon-favorites/${favoriteId}/send`,
+      { clientMessageId: options?.clientMessageId },
       withIdempotencyKey(idempotencyKey)
     )
   }
