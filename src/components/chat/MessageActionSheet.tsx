@@ -22,6 +22,7 @@ type Props = {
   onClose: () => void
   onOpenComments?: () => void
   onLocate?: () => void
+  onQuote?: () => void
   onToggleAction: (action: MessageAction, active: boolean) => void
   onToggleStatus: (code: string, active: boolean) => void
   onClearStatuses: () => void
@@ -39,6 +40,7 @@ export default function MessageActionSheet({
   onClose,
   onOpenComments,
   onLocate,
+  onQuote,
   onToggleAction,
   onToggleStatus,
   onClearStatuses,
@@ -91,6 +93,7 @@ export default function MessageActionSheet({
       onClearStatuses={onClearStatuses}
       onOpenComments={onOpenComments}
       onLocate={onLocate}
+      onQuote={onQuote}
       onHide={onHide}
       onImageClick={(_src, index) => setPreviewIndex(index)}
       onCopy={() => {

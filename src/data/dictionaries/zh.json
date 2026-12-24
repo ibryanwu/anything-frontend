@@ -115,6 +115,7 @@
       "unfavorite": "已收藏",
       "comments": "评论",
       "copy": "复制",
+      "quote": "引用",
       "hide": "隐藏",
       "hideConfirm": "隐藏后所有人都不可见且无法恢复，确定隐藏这条消息？",
       "status": "状态",
@@ -126,6 +127,11 @@
       "placeholder": "写评论…",
       "send": "发送",
       "empty": "暂无评论"
+    },
+    "quote": {
+      "label": "引用",
+      "cancel": "取消引用",
+      "unavailable": "原消息不可用"
     },
     "bindParticipant": {
       "title": "请选择你在本对话中扮演的角色",

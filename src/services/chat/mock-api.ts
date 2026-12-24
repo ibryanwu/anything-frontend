@@ -27,6 +27,7 @@ import {
   type GiftManageEntry,
   type GiftPublishRequest,
   type GiftUploadUrlRequest,
+  type MessageQuote,
   type SendLiveMessageInput,
   type ScreenLockState,
   type ScreenLockResponse,
@@ -747,6 +748,23 @@ return {
       segments = [...textSeg, ...imageSegments]
       bodyRaw = segments.map(s => s.raw).join('') || input.body
     }
+    let quote: MessageQuote | null = null
+    if (input.quotedMessageId) {
+      const quoted = list.find(m => m.id === input.quotedMessageId)
+      if (!quoted) {
+        throw Object.assign(new Error('Quoted message not found'), {
+          code: 'NOT_FOUND',
+          status: 404
+        })
+      }
+      quote = {
+        messageId: quoted.id,
+        available: true,
+        sender: quoted.sender,
+        bodyRaw: quoted.bodyRaw,
+        segments: quoted.segments
+      }
+    }
     const message: TimelineMessage = {
       id: `local-${now}`,
       timelineSeq: String(nextSeq),
@@ -780,7 +798,8 @@ return {
         favorited: false,
         statuses: [],
         commentCount: 0
-      }
+      },
+      quote
     }
     list.push(message)
     messagesStore[input.conversationId] = list
@@ -810,7 +829,8 @@ return message
         sentAt: m.sentAt,
         sentAtLocal: m.sentAtLocal,
         timePrecision: m.timePrecision,
-        dateKey: m.dateKey
+        dateKey: m.dateKey,
+        quote: m.quote ?? null
       }))
     const maxSeq = all.reduce((max, m) => Math.max(max, Number(m.timelineSeq)), 0)
     const lastSeq = items.length ? Number(items[items.length - 1].timelineSeq) : after
@@ -936,6 +956,11 @@ return comment
     if (!list) return { id: messageId, deleted: true as const }
     const idx = list.findIndex(m => m.id === messageId)
     if (idx >= 0) list.splice(idx, 1)
+    for (const m of list) {
+      if (m.quote?.messageId === messageId) {
+        m.quote = { messageId, available: false }
+      }
+    }
     const conv = conversationsStore.find(c => c.id === conversationId)
     if (conv && typeof conv.messageCount === 'number' && conv.messageCount > 0) {
       conv.messageCount -= 1

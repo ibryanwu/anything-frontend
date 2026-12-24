@@ -58,6 +58,7 @@ export function syncItemToTimeline(
       favorited: false,
       statuses: [],
       commentCount: 0
-    }
+    },
+    ...(item.quote !== undefined ? { quote: item.quote } : {})
   }
 }

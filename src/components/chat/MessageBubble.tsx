@@ -12,6 +12,7 @@ import CandleIcon from './CandleIcon'
 import MessageContent from './MessageContent'
 import MessageAnnotationsBar from './MessageAnnotationsBar'
 import MessageCommentsPreview from './MessageCommentsPreview'
+import MessageQuoteBubble from './MessageQuoteBubble'
 import type { MessageStatusDefinition, TimelineMessage } from '@/services/chat'
 import { getDisplayTimezone } from '@/lib/chat/display-timezone'
 import { formatMessageMetaTime } from '@/lib/chat/format-message-time'
@@ -40,6 +41,8 @@ type Props = {
   onCommentsClick?: (message: TimelineMessage) => void
   onRetry?: (message: TimelineMessage) => void
   onGiftReplay?: (message: TimelineMessage) => void
+  onQuoteClick?: (message: TimelineMessage) => void
+  quoteUnavailableLabel?: string
   emojiLookup?: (emojiKey: string) => string | null
   onEmojiDictionaryStale?: (version: string) => void
 }
@@ -85,6 +88,8 @@ export default function MessageBubble({
   onCommentsClick,
   onRetry,
   onGiftReplay,
+  onQuoteClick,
+  quoteUnavailableLabel,
   emojiLookup,
   onEmojiDictionaryStale
 }: Props) {
@@ -255,6 +260,14 @@ export default function MessageBubble({
         </Box>
       ) : null}
       {displayParts.map(renderPartBubble)}
+      {message.quote ? (
+        <MessageQuoteBubble
+          quote={message.quote}
+          unavailableLabel={quoteUnavailableLabel}
+          emojiLookup={emojiLookup}
+          onClick={onQuoteClick ? () => onQuoteClick(message) : undefined}
+        />
+      ) : null}
       {message.comments?.length ? (
         <MessageCommentsPreview
           comments={message.comments}

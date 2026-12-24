@@ -21,6 +21,7 @@ import type {
   CommentsPage,
   CreateConversationInput,
   ListTimelineMessagesParams,
+  MessageQuote,
   SendLiveMessageInput
 } from '@/services/chat'
 import { setGiftCatalogItems } from '@/lib/chat/gift-catalog-cache'
@@ -29,6 +30,7 @@ import { getDisplayTimezone } from '@/lib/chat/display-timezone'
 import { alignTimelineMessageDisplay } from '@/lib/chat/format-message-time'
 import { applySelfAvatarToQueryCache } from '@/lib/chat/patch-self-avatar-cache'
 import { persistChatMeProfile, readChatMeProfile } from '@/lib/chat/chat-me-profile'
+import { invalidateQuotesTargeting } from '@/lib/chat/message-quote'
 import { removeAlbumItemFromPages, removeMessageFromAlbumPages } from '@/lib/chat/album-months'
 import type { ChatMeProfile, ConversationAlbumPage } from '@/services/chat'
 
@@ -271,6 +273,9 @@ export type SendGiftMessagePayload = {
   idempotencyKey?: string
   /** Remove/replace a failed optimistic row when retrying */
   replaceLocalId?: string
+  quotedMessageId?: string | null
+  /** Local quote preview for the optimistic gift row. */
+  quote?: MessageQuote | null
 }
 
 export type SendLiveMessagePayload =
@@ -278,6 +283,7 @@ export type SendLiveMessagePayload =
   | {
       body: string
       imageKeys?: string[]
+      quotedMessageId?: string | null
     }
   | SendGiftMessagePayload
 
@@ -352,6 +358,9 @@ function buildOptimisticGiftMessage(
       statuses: [],
       commentCount: 0
     },
+    quote:
+      input.quote ??
+      (input.quotedMessageId ? { messageId: input.quotedMessageId, available: false } : null),
     _clientPending: true,
     _clientGiftCode: input.giftCode,
     _clientSendKeys: {
@@ -389,6 +398,7 @@ export function useSendLiveMessage(conversationId: string) {
           body: '',
           imageKeys: [],
           giftCode: payload.giftCode,
+          quotedMessageId: payload.quotedMessageId,
           clientMessageId,
           idempotencyKey
         }
@@ -398,10 +408,12 @@ export function useSendLiveMessage(conversationId: string) {
 
       const body = typeof payload === 'string' ? payload : payload.body
       const imageKeys = typeof payload === 'string' ? undefined : payload.imageKeys
+      const quotedMessageId = typeof payload === 'string' ? undefined : payload.quotedMessageId
       const input: SendLiveMessageInput = {
         conversationId,
         body,
         imageKeys,
+        quotedMessageId,
         clientMessageId: createIdempotencyKey(),
         idempotencyKey: createIdempotencyKey()
       }
@@ -650,7 +662,10 @@ export function removeHiddenMessageFromCaches(
       ...data,
       pages: data.pages.map(page => ({
         ...page,
-        items: page.items.filter(m => m.id !== messageId)
+        items: invalidateQuotesTargeting(
+          page.items.filter(m => m.id !== messageId),
+          messageId
+        )
       }))
     }
   })
@@ -660,7 +675,10 @@ export function removeHiddenMessageFromCaches(
     (old: unknown) => {
       if (!Array.isArray(old)) return old
 
-      return (old as import('@/services/chat').TimelineMessage[]).filter(m => m.id !== messageId)
+      return invalidateQuotesTargeting(
+        (old as import('@/services/chat').TimelineMessage[]).filter(m => m.id !== messageId),
+        messageId
+      )
     }
   )
 
@@ -673,7 +691,10 @@ export function removeHiddenMessageFromCaches(
       ...data,
       pages: data.pages.map(page => ({
         ...page,
-        items: page.items.filter(m => m.id !== messageId)
+        items: invalidateQuotesTargeting(
+          page.items.filter(m => m.id !== messageId),
+          messageId
+        )
       }))
     }
   }

@@ -40,6 +40,8 @@ type Props = {
   onCommentsClick?: (message: TimelineMessage) => void
   onRetry?: (message: TimelineMessage) => void
   onGiftReplay?: (message: TimelineMessage) => void
+  onQuoteClick?: (message: TimelineMessage) => void
+  quoteUnavailableLabel?: string
   scrollToDateKey?: string | null
   onScrolledToDate?: () => void
   emojiLookup?: (emojiKey: string) => string | null
@@ -64,6 +66,8 @@ export default function MessageList({
   onCommentsClick,
   onRetry,
   onGiftReplay,
+  onQuoteClick,
+  quoteUnavailableLabel,
   scrollToDateKey,
   onScrolledToDate,
   emojiLookup,
@@ -377,6 +381,8 @@ export default function MessageList({
                 onCommentsClick={onCommentsClick}
                 onRetry={onRetry}
                 onGiftReplay={onGiftReplay}
+                onQuoteClick={onQuoteClick}
+                quoteUnavailableLabel={quoteUnavailableLabel}
                 emojiLookup={emojiLookup}
                 onEmojiDictionaryStale={onEmojiDictionaryStale}
               />

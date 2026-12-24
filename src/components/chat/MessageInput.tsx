@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
 import Box from '@mui/material/Box'
 import IconButton from '@mui/material/IconButton'
 import TextField from '@mui/material/TextField'
@@ -15,9 +15,10 @@ import CircularProgress from '@mui/material/CircularProgress'
 import { toast } from 'react-toastify'
 
 import GiftPickerPanel from '@/components/chat/GiftPickerPanel'
+import MessageQuoteComposerBar from '@/components/chat/MessageQuoteComposerBar'
 import WechatBracketEmojiPicker from '@/components/chat/WechatBracketEmojiPicker'
 import { useComposerEmojiDictionary, useGiftCatalog } from '@/hooks/chat/use-chat-queries'
-import type { GiftCatalogItem } from '@/services/chat'
+import type { GiftCatalogItem, TimelineMessage } from '@/services/chat'
 import { chatApi } from '@/services/chat'
 import { ChatV1HttpError } from '@/services/chat'
 import { chatErrorMessage } from '@/lib/chat/error-messages'
@@ -42,6 +43,10 @@ type Props = {
   onSend: (payload: SendMessagePayload) => Promise<void> | void
   onSendGift?: (gift: GiftCatalogItem) => Promise<void> | void
   disabled?: boolean
+  quotedMessage?: TimelineMessage | null
+  onClearQuote?: () => void
+  quoteLabel?: string
+  cancelQuoteLabel?: string
 }
 
 const MAX_IMAGES = 9
@@ -99,7 +104,11 @@ export default function MessageInput({
   errorDict,
   onSend,
   onSendGift,
-  disabled
+  disabled,
+  quotedMessage,
+  onClearQuote,
+  quoteLabel = '引用',
+  cancelQuoteLabel = '取消引用'
 }: Props) {
   const theme = useTheme()
   const showTooltip = useMediaQuery(theme.breakpoints.up('sm'))
@@ -133,6 +142,10 @@ export default function MessageInput({
       inputRef.current?.focus()
     })
   }, [])
+
+  useEffect(() => {
+    if (quotedMessage) focusComposer()
+  }, [quotedMessage, focusComposer])
 
   const captureSelection = useCallback(() => {
     const el = inputRef.current
@@ -444,6 +457,16 @@ export default function MessageInput({
           : null}
         {showTooltip ? <Tooltip title={sendLabel}>{sendButton}</Tooltip> : sendButton}
       </Box>
+      {quotedMessage && onClearQuote ? (
+        <Box sx={{ mt: 1 }}>
+          <MessageQuoteComposerBar
+            message={quotedMessage}
+            quoteLabel={quoteLabel}
+            cancelLabel={cancelQuoteLabel}
+            onClear={onClearQuote}
+          />
+        </Box>
+      ) : null}
       <WechatBracketEmojiPicker
         open={pickerOpen}
         anchorEl={emojiButtonRef.current}

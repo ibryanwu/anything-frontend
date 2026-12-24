@@ -98,6 +98,7 @@ type Dict = {
       unfavorite: string
       comments: string
       copy: string
+      quote?: string
       hide?: string
       hideConfirm?: string
       status: string
@@ -106,6 +107,7 @@ type Dict = {
       locate?: string
     }
     comments: { placeholder: string; send: string; empty: string }
+    quote?: { label?: string; cancel?: string; unavailable?: string }
     bindParticipant?: { title: string; hint: string; confirm: string }
     pinnedBar?: { expand: string; countTemplate: string; unpin: string }
     markedFilter?: MarkedMessagesDrawerLabels & { button?: string }
@@ -191,9 +193,11 @@ function ChatRoomViewContent({
   const [importRunning, setImportRunning] = useState(false)
   const [marksDrawerOpen, setMarksDrawerOpen] = useState(false)
   const [searchDrawerOpen, setSearchDrawerOpen] = useState(false)
+  const [quotedMessage, setQuotedMessage] = useState<TimelineMessage | null>(null)
 
   useEffect(() => {
     setSearchDrawerOpen(false)
+    setQuotedMessage(null)
   }, [conversationId])
 
   const handleScrolledToMessage = useCallback(() => setScrollToMessageId(null), [])
@@ -206,7 +210,15 @@ function ChatRoomViewContent({
   useConversationRealtime(conversationId, {
     onMessageDeleted: messageId => {
       removeSupplementalMessage(messageId)
+      setSupplementalMessages(prev =>
+        prev.map(m =>
+          m.quote?.messageId === messageId
+            ? { ...m, quote: { messageId, available: false } }
+            : m
+        )
+      )
       setActiveMessage(current => (current?.id === messageId ? null : current))
+      setQuotedMessage(current => (current?.id === messageId ? null : current))
     },
     onMemberRemoved: cid => {
       toast.error(dictionary.chat.unavailable ?? '你已不在此会话')
@@ -431,6 +443,23 @@ function ChatRoomViewContent({
     }
   }
 
+  const handleQuoteMessage = () => {
+    if (!activeMessage || activeMessage._clientPending) return
+    setQuotedMessage(activeMessage)
+    closeSheet()
+  }
+
+  const handleQuoteClick = (message: TimelineMessage) => {
+    const quote = message.quote
+    if (!quote) return
+    if (!quote.available) {
+      toast.info(dictionary.chat.quote?.unavailable ?? '原消息不可用')
+
+      return
+    }
+    void navigateToMessage(quote.messageId)
+  }
+
   const handleHideMessage = () => {
     if (!activeMessage || !isOwner) return
     const messageId = activeMessage.id
@@ -438,8 +467,16 @@ function ChatRoomViewContent({
       dictionary.chat.actionSheet.hideConfirm ??
       '隐藏后所有人都不可见且无法恢复，确定隐藏这条消息？'
     if (typeof window !== 'undefined' && !window.confirm(confirmText)) return
+    setQuotedMessage(current => (current?.id === messageId ? null : current))
     closeSheet()
     removeSupplementalMessage(messageId)
+    setSupplementalMessages(prev =>
+      prev.map(m =>
+        m.quote?.messageId === messageId
+          ? { ...m, quote: { messageId, available: false } }
+          : m
+      )
+    )
     void runAction(() => deleteMessage.mutateAsync(messageId))
   }
 
@@ -719,15 +756,23 @@ function ChatRoomViewContent({
               thumbnailUrl: gift?.thumbnailUrl ?? null,
               clientMessageId: m._clientSendKeys?.clientMessageId,
               idempotencyKey: m._clientSendKeys?.idempotencyKey,
-              replaceLocalId: m.id
+              replaceLocalId: m.id,
+              quotedMessageId: m.quote?.messageId,
+              quote: m.quote
             })
             return
           }
           if (m.bodyRaw || m.segments.some(s => s.type === 'image')) {
-            sendMessage.mutate({ body: m.bodyRaw ?? '', imageKeys: undefined })
+            sendMessage.mutate({
+              body: m.bodyRaw ?? '',
+              imageKeys: undefined,
+              quotedMessageId: m.quote?.messageId
+            })
           }
         }}
         onGiftReplay={m => onGiftCandidate(m, 'manual', conversationId)}
+        onQuoteClick={handleQuoteClick}
+        quoteUnavailableLabel={dictionary.chat.quote?.unavailable ?? '原消息不可用'}
         emojiLookup={emojiLookup}
         onEmojiDictionaryStale={invalidateEmojiDictionary}
       />
@@ -741,9 +786,17 @@ function ChatRoomViewContent({
         giftLabel={dictionary.chat.gift ?? '礼物'}
         errorDict={dictionary.chat.errors}
         disabled={sendMessage.isPending}
+        quotedMessage={quotedMessage}
+        onClearQuote={() => setQuotedMessage(null)}
+        quoteLabel={dictionary.chat.quote?.label ?? '引用'}
+        cancelQuoteLabel={dictionary.chat.quote?.cancel ?? '取消引用'}
         onSend={async payload => {
           try {
-            await sendMessage.mutateAsync(payload)
+            await sendMessage.mutateAsync({
+              ...payload,
+              quotedMessageId: quotedMessage?.id
+            })
+            setQuotedMessage(null)
             setDateFilter({})
             setScrollToDateKey(null)
           } catch (e) {
@@ -757,8 +810,19 @@ function ChatRoomViewContent({
             giftCode: gift.code,
             giftName: gift.name,
             giftVersion: gift.version,
-            thumbnailUrl: gift.thumbnailUrl
+            thumbnailUrl: gift.thumbnailUrl,
+            quotedMessageId: quotedMessage?.id,
+            quote: quotedMessage
+              ? {
+                  messageId: quotedMessage.id,
+                  available: true,
+                  sender: quotedMessage.sender,
+                  bodyRaw: quotedMessage.bodyRaw,
+                  segments: quotedMessage.segments
+                }
+              : null
           })
+          setQuotedMessage(null)
           setDateFilter({})
           setScrollToDateKey(null)
         }}
@@ -770,6 +834,7 @@ function ChatRoomViewContent({
         anchorEl={menuAnchorEl}
         onClose={closeSheet}
         onOpenComments={() => setSheetMode('comments')}
+        onQuote={activeMessage && !activeMessage._clientPending ? handleQuoteMessage : undefined}
         canHide={isOwner}
         onHide={handleHideMessage}
         statusOptions={(statusDefs ?? []).map(d => ({ code: d.code, label: d.label, tone: d.tone }))}
@@ -834,6 +899,11 @@ function ChatRoomViewContent({
         statusDefs={statusDefs}
         canHideAlbumItem={isOwner}
         onNavigate={messageId => void navigateToMessage(messageId)}
+        onQuote={message => {
+          if (message._clientPending) return
+          setMarksDrawerOpen(false)
+          setQuotedMessage(message)
+        }}
         onEmoticonSent={() => {
           setDateFilter({})
           setScrollToDateKey(null)

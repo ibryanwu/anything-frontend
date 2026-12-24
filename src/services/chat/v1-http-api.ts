@@ -276,11 +276,18 @@ return Array.isArray(data) ? data : data.items
   },
 
   async sendLiveMessage(input) {
-    const { conversationId, body, imageKeys, giftCode, clientMessageId, idempotencyKey } = input
+    const { conversationId, body, imageKeys, giftCode, clientMessageId, quotedMessageId, idempotencyKey } =
+      input
 
     return chatV1Post(
       `/conversations/${conversationId}/messages`,
-      { body, imageKeys, giftCode, clientMessageId },
+      {
+        body,
+        imageKeys,
+        giftCode,
+        clientMessageId,
+        ...(quotedMessageId ? { quotedMessageId } : {})
+      },
       withIdempotencyKey(idempotencyKey)
     )
   },

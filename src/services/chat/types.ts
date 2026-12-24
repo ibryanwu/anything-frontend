@@ -132,6 +132,22 @@ export type MessageSender = {
   isSelf: boolean
 }
 
+/** Quote preview assembled at read time. No nested quotes or comments. */
+export type MessageQuoteAvailable = {
+  messageId: string
+  available: true
+  sender: MessageSender
+  bodyRaw: string
+  segments: MessageSegment[]
+}
+
+export type MessageQuoteUnavailable = {
+  messageId: string
+  available: false
+}
+
+export type MessageQuote = MessageQuoteAvailable | MessageQuoteUnavailable
+
 export type TimelineMessage = {
   id: string
   timelineSeq: string
@@ -147,6 +163,8 @@ export type TimelineMessage = {
   sourceCount?: number
   originType: MessageOriginType
   annotations: MessageAnnotations
+  /** `null` / omitted: this message does not quote another. */
+  quote?: MessageQuote | null
   /** Embedded from timeline hydrate — prefer over a separate comments request when present. */
   comments?: MessageComment[]
   /** Client-only optimistic send */
@@ -283,6 +301,7 @@ export type MessageSyncItem = {
   sentAtLocal: string
   timePrecision: TimePrecision
   dateKey: string
+  quote?: MessageQuote | null
 }
 
 export type MessageSyncPage = {
@@ -301,6 +320,8 @@ export type SendLiveMessageInput = {
   imageKeys?: string[]
   giftCode?: string
   clientMessageId?: string
+  /** Same-conversation visible message id; omit / null for no quote. */
+  quotedMessageId?: string | null
   idempotencyKey: string
 }
 

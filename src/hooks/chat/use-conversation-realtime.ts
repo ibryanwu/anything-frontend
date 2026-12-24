@@ -21,7 +21,9 @@ function mergeMessages(existing: TimelineMessage[], incoming: TimelineMessage[])
   for (const m of [...existing, ...incoming]) {
     const prev = map.get(m.id)
 
-    if (prev?._clientPending && !m._clientPending) {
+    if (prev && m.quote === undefined && prev.quote !== undefined) {
+      map.set(m.id, { ...m, quote: prev.quote })
+    } else if (prev?._clientPending && !m._clientPending) {
       map.set(m.id, m)
     } else {
       map.set(m.id, m)

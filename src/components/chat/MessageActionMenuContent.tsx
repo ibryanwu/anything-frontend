@@ -13,6 +13,7 @@ import StarIcon from '@mui/icons-material/Star'
 import StarBorderOutlinedIcon from '@mui/icons-material/StarBorderOutlined'
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
+import FormatQuoteIcon from '@mui/icons-material/FormatQuote'
 import MyLocationIcon from '@mui/icons-material/MyLocation'
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined'
 
@@ -31,6 +32,7 @@ export type ActionMenuLabels = {
   unfavorite: string
   comments: string
   copy: string
+  quote?: string
   hide?: string
   hideConfirm?: string
   status: string
@@ -51,6 +53,8 @@ type Props = {
   onOpenComments?: () => void
   /** Omit to hide the locate entry. */
   onLocate?: () => void
+  /** Omit to hide the quote entry. */
+  onQuote?: () => void
   onCopy: () => void
   onHide?: () => void
   onImageClick?: (src: string, index: number) => void
@@ -125,6 +129,7 @@ export default function MessageActionMenuContent({
   onClearStatuses,
   onOpenComments,
   onLocate,
+  onQuote,
   onCopy,
   onHide,
   onImageClick
@@ -221,6 +226,13 @@ export default function MessageActionMenuContent({
               ann.commentCount > 0 ? `${labels.comments} ${ann.commentCount}` : labels.comments
             }
             onClick={onOpenComments}
+          />
+        ) : null}
+        {onQuote ? (
+          <QuickAction
+            icon={<FormatQuoteIcon fontSize='small' />}
+            label={labels.quote ?? '引用'}
+            onClick={onQuote}
           />
         ) : null}
         <QuickAction

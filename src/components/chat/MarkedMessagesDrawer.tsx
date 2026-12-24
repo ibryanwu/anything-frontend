@@ -91,6 +91,8 @@ type Props = {
   /** OWNER only: show hide control in album/emoticons lightbox. */
   canHideAlbumItem?: boolean
   onNavigate: (messageId: string) => void
+  /** Quote this message in the main composer. */
+  onQuote?: (message: TimelineMessage) => void
   /** Close drawer / return to timeline after emoticon GIF send. */
   onEmoticonSent?: () => void
 }
@@ -105,6 +107,7 @@ export default function MarkedMessagesDrawer({
   statusDefs,
   canHideAlbumItem = false,
   onNavigate,
+  onQuote,
   onEmoticonSent
 }: Props) {
   const theme = useTheme()
@@ -351,6 +354,17 @@ export default function MarkedMessagesDrawer({
             statusDefs={statusDefs}
             selectedMessageId={activeMessage?.id ?? null}
             onLongPress={pickMessage}
+            onQuoteClick={m => {
+              const quote = m.quote
+              if (!quote) return
+              if (!quote.available) {
+                toast.info('原消息不可用')
+
+                return
+              }
+              onClose()
+              onNavigate(quote.messageId)
+            }}
             emojiLookup={emojiLookup}
             onEmojiDictionaryStale={invalidateVersion}
             shellSx={
@@ -371,6 +385,16 @@ export default function MarkedMessagesDrawer({
         anchorEl={menuAnchorEl}
         onClose={closeMenu}
         onLocate={handleLocate}
+        onQuote={
+          onQuote
+            ? () => {
+                if (!activeMessage) return
+                const message = activeMessage
+                closeMenu()
+                onQuote(message)
+              }
+            : undefined
+        }
         onToggleAction={handleToggleAction}
         onToggleStatus={handleToggleStatus}
         onClearStatuses={handleClearStatuses}
