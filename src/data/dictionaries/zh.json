@@ -187,7 +187,11 @@
       "FORBIDDEN": "无权限执行此操作",
       "NOT_FOUND": "消息不存在",
       "EMPTY_BODY": "消息内容不能为空",
-      "INVALID_STATE": "当前状态不允许此操作"
+      "INVALID_STATE": "当前状态不允许此操作",
+      "UNLOCK_PIN_INVALID": "PIN 错误",
+      "UNLOCK_RATE_LIMITED": "尝试次数过多，请稍后再试",
+      "SCREEN_PIN_LOCKOUT": "锁屏密码连续错误 3 次，请重新登录",
+      "SESSION_REVOKED": "聊天会话已失效，请重新登录"
     }
   },
   "me": {

@@ -6,6 +6,11 @@ import { useQueryClient } from '@tanstack/react-query'
 
 import type { Locale } from '@configs/i18n'
 import { chatErrorMessage } from '@/lib/chat/error-messages'
+import {
+  pinInvalidUnlockMessage,
+  shouldForceChatLogout,
+  toastForceChatLogoutOnce
+} from '@/lib/chat/force-chat-logout'
 import { chatKeys } from '@/hooks/chat/use-chat-queries'
 import {
   ChatV1HttpError,
@@ -36,14 +41,22 @@ import { useScreenLockActivity } from './use-screen-lock-activity'
 
 const BROADCAST_CHANNEL = 'chat-screen-lock'
 
-function errorFromUnknown(err: unknown): { code: string; details?: Record<string, unknown> } {
+function errorFromUnknown(err: unknown): {
+  code: string
+  status?: number
+  details?: Record<string, unknown>
+} {
   if (err instanceof ChatV1HttpError) {
-    return { code: err.code, details: err.details }
+    return { code: err.code, status: err.status, details: err.details }
   }
   if (err && typeof err === 'object' && 'code' in err) {
-    const record = err as { code: string; details?: Record<string, unknown> }
+    const record = err as {
+      code: string
+      status?: number
+      details?: Record<string, unknown>
+    }
 
-    return { code: record.code, details: record.details }
+    return { code: record.code, status: record.status, details: record.details }
   }
 
   return { code: 'UNKNOWN' }
@@ -89,6 +102,8 @@ export default function ScreenLockProvider({ children }: { children: React.React
 
   const listHref = getLocalizedUrl('/chat', lang)
   listHrefRef.current = listHref
+
+  const logoutRef = useRef<() => void>(() => {})
 
   const leaveJoinedConversation = useCallback(() => {
     const id = conversationIdRef.current
@@ -207,7 +222,13 @@ export default function ScreenLockProvider({ children }: { children: React.React
         setUnavailable(false)
         restoreTitle()
       }
-    } catch {
+    } catch (err) {
+      const parsed = errorFromUnknown(err)
+      if (shouldForceChatLogout(parsed)) {
+        toastForceChatLogoutOnce(parsed.code)
+        logoutRef.current()
+        return
+      }
       if (!screenLockRef.current) {
         setUiStatus('ACTIVE')
       }
@@ -257,6 +278,8 @@ export default function ScreenLockProvider({ children }: { children: React.React
     setScreenLock(null)
     setUiStatus('UNKNOWN')
     setPendingConversationId(null)
+    setPadError(null)
+    setCooldownSeconds(0)
     releaseLocalLock()
     restoreTitle()
     clearChatSensitiveCache(queryClient)
@@ -264,6 +287,15 @@ export default function ScreenLockProvider({ children }: { children: React.React
     const redirectTo = `${pathname}${searchParams?.toString() ? `?${searchParams.toString()}` : ''}`
     router.replace(`${getLocalizedUrl('/login', lang)}?redirectTo=${encodeURIComponent(redirectTo || '/zh/chat')}`)
   }, [lang, pathname, queryClient, releaseLocalLock, restoreTitle, router, searchParams])
+  logoutRef.current = logout
+
+  const forceLogoutFromServer = useCallback(
+    (code?: string) => {
+      toastForceChatLogoutOnce(code)
+      logout()
+    },
+    [logout]
+  )
 
   const lockNow = useCallback(async () => {
     enterPad()
@@ -351,13 +383,17 @@ export default function ScreenLockProvider({ children }: { children: React.React
       applyScreenLock(res.screenLock)
       setLocalIdleLatch(false)
     } catch (err) {
-      const { code } = errorFromUnknown(err)
-      if (code === 'SESSION_LOCKED') {
+      const parsed = errorFromUnknown(err)
+      if (shouldForceChatLogout(parsed)) {
+        forceLogoutFromServer(parsed.code)
+        return
+      }
+      if (parsed.code === 'SESSION_LOCKED') {
         enterPad({ showPad: true })
         void refreshSession()
       }
     }
-  }, [applyScreenLock, enterPad, refreshSession, screenLock])
+  }, [applyScreenLock, enterPad, forceLogoutFromServer, refreshSession, screenLock])
 
   const activityEnabled =
     Boolean(screenLock?.enabled) && screenLock?.status === 'ACTIVE' && uiStatus === 'ACTIVE' && contentAccessible
@@ -375,20 +411,30 @@ export default function ScreenLockProvider({ children }: { children: React.React
         setCooldownSeconds(0)
         await runRestoring()
       } catch (err) {
-        const { code, details } = errorFromUnknown(err)
-        if (code === 'UNLOCK_RATE_LIMITED') {
+        const parsed = errorFromUnknown(err)
+        if (shouldForceChatLogout(parsed)) {
+          forceLogoutFromServer(parsed.code)
+          return
+        }
+        if (parsed.code === 'UNLOCK_RATE_LIMITED') {
           const fromDetails =
-            typeof details?.retryAfterSeconds === 'number' ? details.retryAfterSeconds : undefined
+            typeof parsed.details?.retryAfterSeconds === 'number'
+              ? parsed.details.retryAfterSeconds
+              : undefined
           const retry = fromDetails ?? screenLock?.retryAfterSeconds ?? 60
           setCooldownSeconds(retry)
         }
-        setPadError(chatErrorMessage(code))
+        setPadError(
+          parsed.code === 'UNLOCK_PIN_INVALID'
+            ? pinInvalidUnlockMessage(parsed.details)
+            : chatErrorMessage(parsed.code)
+        )
         if (typeof navigator !== 'undefined' && navigator.vibrate) {
           navigator.vibrate(50)
         }
       }
     },
-    [applyScreenLock, runRestoring, screenLock?.retryAfterSeconds]
+    [applyScreenLock, forceLogoutFromServer, runRestoring, screenLock?.retryAfterSeconds]
   )
 
   const handleWsLocked = useCallback(
@@ -418,6 +464,10 @@ export default function ScreenLockProvider({ children }: { children: React.React
     },
     [runRestoring]
   )
+
+  const handleWsRevoked = useCallback(() => {
+    forceLogoutFromServer('SESSION_REVOKED')
+  }, [forceLogoutFromServer])
 
   // A KeyPad requested on one page must not follow the user (e.g. browser back to the list).
   useEffect(() => {
@@ -511,14 +561,15 @@ export default function ScreenLockProvider({ children }: { children: React.React
   useEffect(() => {
     const handlers: ChatSocketHandlers = {
       onSessionLocked: handleWsLocked,
-      onSessionUnlocked: handleWsUnlocked
+      onSessionUnlocked: handleWsUnlocked,
+      onSessionRevoked: handleWsRevoked
     }
     chatSocket.connect(handlers)
 
     return () => {
       chatSocket.disconnect(handlers)
     }
-  }, [handleWsLocked, handleWsUnlocked])
+  }, [handleWsLocked, handleWsRevoked, handleWsUnlocked])
 
   const serverLocked = Boolean(screenLock?.enabled && screenLock.status === 'LOCKED')
   const locked = serverLocked || localIdleLatch || uiStatus === 'LOCKED'

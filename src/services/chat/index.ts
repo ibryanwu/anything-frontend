@@ -20,7 +20,8 @@ export {
   onSessionLocked,
   onScreenLockSynced,
   onScreenLockUnavailable,
-  resetChatAuthExpiredFlag
+  resetChatAuthExpiredFlag,
+  takeChatForceLogoutCode
 } from './v1-client'
 export {
   endChatSession,

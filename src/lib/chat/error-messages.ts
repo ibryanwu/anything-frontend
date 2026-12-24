@@ -19,6 +19,8 @@ const FALLBACK: Record<string, string> = {
   SESSION_LOCKED: '屏锁已开启，请输入 PIN 解锁',
   UNLOCK_PIN_INVALID: 'PIN 错误',
   UNLOCK_RATE_LIMITED: '尝试次数过多，请稍后再试',
+  SCREEN_PIN_LOCKOUT: '锁屏密码连续错误 3 次，请重新登录',
+  SESSION_REVOKED: '聊天会话已失效，请重新登录',
   INVALID_PIN_FORMAT: '请输入 2 位数字',
   SCREEN_PIN_NOT_CONFIGURED: '请先设置屏锁 PIN',
   SCREEN_LOCK_UNAVAILABLE: '屏锁功能暂时不可用',

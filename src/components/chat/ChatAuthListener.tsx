@@ -10,10 +10,15 @@ import {
   onChatAuthExpired,
   registerChatLogoutNavigate,
   registerChatSessionQueryClient,
-  stopChatSessionLifecycle
+  stopChatSessionLifecycle,
+  takeChatForceLogoutCode
 } from '@/services/chat'
 import { USE_MOCK_CHAT } from '@/services/chat/config'
 import { getUsableChatBearer, resetChatAuthExpiredFlag } from '@/services/chat/v1-client'
+import {
+  resetForceChatLogoutToast,
+  toastForceChatLogoutOnce
+} from '@/lib/chat/force-chat-logout'
 import { getNormalizedPath } from '@/lib/path'
 import type { Locale } from '@configs/i18n'
 import { getLocalizedUrl } from '@/utils/i18n'
@@ -66,6 +71,10 @@ export default function ChatAuthListener() {
     if (USE_MOCK_CHAT) return
 
     const offAuth = onChatAuthExpired(() => {
+      const forceCode = takeChatForceLogoutCode()
+      if (forceCode) {
+        toastForceChatLogoutOnce(forceCode)
+      }
       goLogin()
     })
 
@@ -77,6 +86,7 @@ export default function ChatAuthListener() {
   useEffect(() => {
     if (getUsableChatBearer()) {
       resetChatAuthExpiredFlag()
+      resetForceChatLogoutToast()
       redirectingRef.current = false
     }
   }, [pathname])

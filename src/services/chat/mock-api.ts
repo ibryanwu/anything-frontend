@@ -85,6 +85,9 @@ let mockScreenVersion = 1
 let mockScreenDeadlineAt: string | null = null
 let mockUnlockRetryAfter = 0
 let mockUnlockRetryUntil = 0
+let mockSessionRevoked = false
+
+const MOCK_PIN_MAX_ATTEMPTS = 3
 
 function buildMockScreenLock(): ScreenLockState {
   const serverNow = new Date().toISOString()
@@ -118,6 +121,24 @@ function throwMockSessionLocked(): never {
     code: 'SESSION_LOCKED',
     status: 403
   })
+}
+
+function throwMockSessionRevoked(): never {
+  throw Object.assign(new Error('SESSION_REVOKED'), {
+    code: 'SESSION_REVOKED',
+    status: 401,
+    details: { forceLogout: true }
+  })
+}
+
+function assertMockSessionActive() {
+  if (mockSessionRevoked) throwMockSessionRevoked()
+}
+
+export function resetMockPinLockout() {
+  mockSessionRevoked = false
+  mockUnlockRetryAfter = 0
+  mockUnlockRetryUntil = 0
 }
 
 function syncMockIdleLock() {
@@ -1196,6 +1217,7 @@ return comment
 
   async getSession() {
     await delay()
+    assertMockSessionActive()
     syncMockIdleLock()
     const expiresAt = new Date(Date.now() + 3600_000).toISOString()
 
@@ -1211,6 +1233,7 @@ return comment
 
   async postActivity() {
     await delay()
+    assertMockSessionActive()
     syncMockIdleLock()
     if (!mockScreenPin) return mockScreenLockResponse()
     if (mockScreenStatus === 'LOCKED') {
@@ -1227,6 +1250,7 @@ return comment
 
   async screenUnlock(pin) {
     await delay()
+    assertMockSessionActive()
     if (Date.now() < mockUnlockRetryUntil) {
       const err = Object.assign(new Error('UNLOCK_RATE_LIMITED'), {
         code: 'UNLOCK_RATE_LIMITED',
@@ -1240,11 +1264,20 @@ return comment
     }
     if (!mockScreenPin || pin !== mockScreenPin) {
       mockUnlockRetryAfter += 1
-      if (mockUnlockRetryAfter >= 5) {
-        mockUnlockRetryUntil = Date.now() + 60_000
-        mockUnlockRetryAfter = 0
+      const remainingAttempts = Math.max(0, MOCK_PIN_MAX_ATTEMPTS - mockUnlockRetryAfter)
+      if (mockUnlockRetryAfter >= MOCK_PIN_MAX_ATTEMPTS) {
+        mockSessionRevoked = true
+        throw Object.assign(new Error('SCREEN_PIN_LOCKOUT'), {
+          code: 'SCREEN_PIN_LOCKOUT',
+          status: 401,
+          details: { forceLogout: true, remainingAttempts: 0 }
+        })
       }
-      throw Object.assign(new Error('UNLOCK_PIN_INVALID'), { code: 'UNLOCK_PIN_INVALID', status: 403 })
+      throw Object.assign(new Error('UNLOCK_PIN_INVALID'), {
+        code: 'UNLOCK_PIN_INVALID',
+        status: 403,
+        details: { remainingAttempts }
+      })
     }
     mockScreenStatus = 'ACTIVE'
     mockScreenVersion += 1
@@ -1257,6 +1290,7 @@ return comment
 
   async screenLock() {
     await delay()
+    assertMockSessionActive()
     if (!mockScreenPin) {
       throw Object.assign(new Error('SCREEN_PIN_NOT_CONFIGURED'), {
         code: 'SCREEN_PIN_NOT_CONFIGURED',
@@ -1297,6 +1331,7 @@ return comment
 
   async renewSession() {
     await delay()
+    assertMockSessionActive()
     const expiresAt = new Date(Date.now() + 3600_000).toISOString()
 
     return {
@@ -1508,9 +1543,16 @@ export const mockChatV1Api: ChatV1Api = new Proxy(mockChatV1ApiImpl, {
   get(target, prop, receiver) {
     const value = Reflect.get(target, prop, receiver)
     if (typeof value !== 'function' || typeof prop !== 'string') return value
-    if (MOCK_LOCK_EXEMPT.has(prop)) return value.bind(target)
+    if (MOCK_LOCK_EXEMPT.has(prop)) {
+      return async (...args: unknown[]) => {
+        assertMockSessionActive()
+
+        return (value as (...fnArgs: unknown[]) => unknown).apply(target, args)
+      }
+    }
 
     return async (...args: unknown[]) => {
+      assertMockSessionActive()
       assertMockUnlocked()
 
       return (value as (...fnArgs: unknown[]) => unknown).apply(target, args)

@@ -12,6 +12,7 @@ import {
 } from '@/lib/constants'
 import { getChatSessionRenewWarnSeconds } from '@/lib/chat/session-renew-threshold'
 import { setChatMeInCache } from '@/lib/chat/chat-me-profile'
+import { shouldForceChatLogout } from '@/lib/chat/force-chat-logout'
 
 import { chatV1HttpApi as chatApi } from './v1-http-api'
 import {
@@ -199,7 +200,13 @@ async function renewChatSessionLocked(): Promise<boolean> {
       return true
     } catch (e) {
       const code = e instanceof ChatV1HttpError ? e.code : 'UNKNOWN'
-      if (code === 'TOKEN_EXPIRED' || code === 'TOKEN_INVALID' || code === 'TOKEN_MISSING') {
+      if (
+        code === 'TOKEN_EXPIRED' ||
+        code === 'TOKEN_INVALID' ||
+        code === 'TOKEN_MISSING' ||
+        (e instanceof ChatV1HttpError &&
+          shouldForceChatLogout({ status: e.status, code: e.code, details: e.details }))
+      ) {
         endChatSession()
         return false
       }

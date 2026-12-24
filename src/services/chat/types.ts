@@ -844,6 +844,8 @@ export type ChatSocketHandlers = {
   onMessageDeleted?: (conversationId: string, messageId: string, eventId?: string) => void
   onSessionLocked?: (session: ScreenLockSessionEventPayload) => void
   onSessionUnlocked?: (session: ScreenLockSessionEventPayload) => void
+  /** Chat token revoked (PIN lockout or other kick). Force password login. */
+  onSessionRevoked?: (session?: Record<string, unknown>) => void
   onConnectionChange?: (connected: boolean) => void
   memberParticipantId?: (conversationId: string, participantId: string) => void
   /** Socket reconnected or re-joined after background / token rebuild — catch up messages. */

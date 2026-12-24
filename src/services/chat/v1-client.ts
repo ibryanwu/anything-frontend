@@ -12,6 +12,8 @@ return v.toString(16)
 }
 
 import { CHAT_ACCESS_TOKEN_KEY, CHAT_EXPIRES_AT_KEY, AUTH_TOKEN_KEY } from '@/lib/constants'
+import { shouldForceChatLogout } from '@/lib/chat/force-chat-logout'
+
 import { CHAT_API_ORIGIN, USE_MOCK_CHAT } from './config'
 import type { ChatV1ApiError, ScreenLockState } from './types'
 
@@ -24,11 +26,20 @@ let sessionLockedHandlers: Array<() => void> = []
 let screenLockUnavailableHandlers: Array<(message: string) => void> = []
 let screenLockSyncedHandlers: Array<(screenLock: ScreenLockState) => void> = []
 let authExpiredEmitted = false
+let lastForceLogoutCode: string | null = null
 
 const CHAT_AUTH_ERROR_CODES = new Set(['TOKEN_EXPIRED', 'TOKEN_MISSING', 'TOKEN_INVALID', 'UNAUTHORIZED'])
 
 export function resetChatAuthExpiredFlag() {
   authExpiredEmitted = false
+  lastForceLogoutCode = null
+}
+
+export function takeChatForceLogoutCode(): string | null {
+  const code = lastForceLogoutCode
+  lastForceLogoutCode = null
+
+  return code
 }
 
 function emitAuthExpiredOnce() {
@@ -229,7 +240,10 @@ chatV1Http.interceptors.response.use(
     const requestId = body?.requestId
     const details = body?.error?.details
 
-    if (code === 'TOKEN_EXPIRED' || code === 'TOKEN_MISSING' || code === 'TOKEN_INVALID') {
+    if (shouldForceChatLogout({ status, code, details })) {
+      lastForceLogoutCode = code
+      emitAuthExpiredOnce()
+    } else if (code === 'TOKEN_EXPIRED' || code === 'TOKEN_MISSING' || code === 'TOKEN_INVALID') {
       emitAuthExpiredOnce()
     } else if (status === 401 && (CHAT_AUTH_ERROR_CODES.has(code) || code === 'UNKNOWN')) {
       emitAuthExpiredOnce()

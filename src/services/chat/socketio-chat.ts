@@ -156,6 +156,17 @@ function handleChatEvent(payload: Record<string, unknown>) {
     return
   }
 
+  // Must run before the screen-lock event gate: lockout can arrive while Pad is open.
+  if (type === 'session.revoked') {
+    const session =
+      payload.session && typeof payload.session === 'object'
+        ? (payload.session as Record<string, unknown>)
+        : undefined
+    forEachSubscriber(h => h.onSessionRevoked?.(session))
+
+    return
+  }
+
   if (type === 'conversation.read' && payload.read) {
     const read = payload.read as { userId?: string; lastReadTimelineSeq?: string }
     const userId = String(read.userId ?? '')

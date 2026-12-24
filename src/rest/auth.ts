@@ -8,6 +8,8 @@ import { loginChatV1 } from '@/services/chat/chat-auth'
 import { USE_MOCK_CHAT } from '@/services/chat/config'
 import { setChatSessionLocalExpiry } from '@/services/chat'
 import { resetChatAuthExpiredFlag } from '@/services/chat/v1-client'
+import { resetForceChatLogoutToast } from '@/lib/chat/force-chat-logout'
+import { resetMockPinLockout } from '@/services/chat/mock-api'
 import { applySelfAvatarToQueryCache } from '@/lib/chat/patch-self-avatar-cache'
 import { resolveAvatarSrc } from '@/lib/assets/resolve-asset-url'
 import { setLastLoginEmail } from '@/lib/auth/last-login-email'
@@ -104,9 +106,12 @@ export const useLogin = () => {
         const expMs = Date.parse(result.chat.expiresAt)
         if (!Number.isNaN(expMs)) setChatSessionLocalExpiry(expMs)
         resetChatAuthExpiredFlag()
+        resetForceChatLogoutToast()
       } else if (USE_MOCK_CHAT) {
         setChatToken(token)
         resetChatAuthExpiredFlag()
+        resetForceChatLogoutToast()
+        resetMockPinLockout()
       }
 
       void queryClient.invalidateQueries({ queryKey: chatKeys.conversations })
