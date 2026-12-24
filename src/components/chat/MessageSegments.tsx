@@ -29,14 +29,14 @@ export default function MessageSegments({
   onGiftReplay?: () => void
   onImageClick?: (src: string) => void
 }) {
-  const hasBlockImage = segments.some(s => s.type === 'image')
+  const hasBlockMedia = segments.some(s => s.type === 'image' || s.type === 'video')
   const dictionaryVersion = emojiDictionaryVersion ?? 'v1'
 
   return (
     <Box
       component='span'
       sx={{
-        display: hasBlockImage ? 'flex' : 'inline',
+        display: hasBlockMedia ? 'flex' : 'inline',
         flexDirection: 'column',
         gap: 0.75,
         whiteSpace: 'pre-wrap',
@@ -72,6 +72,43 @@ export default function MessageSegments({
               inverted={inverted}
               onReplay={onGiftReplay}
             />
+          )
+        }
+        if (seg.type === 'video' || (seg.type === 'image' && 'mediaKind' in seg && seg.mediaKind === 'video')) {
+          const src =
+            seg.assetUrl ??
+            resolveAssetUrl(
+              ('assetKey' in seg && seg.assetKey) ||
+                seg.raw.replace(/^\[video:(.+)\]$/, '$1').replace(/^\[image:(.+)\]$/, '$1')
+            )
+
+          return src ? (
+            <Box
+              key={i}
+              component='video'
+              src={src}
+              controls
+              playsInline
+              preload='metadata'
+              onClick={e => e.stopPropagation()}
+              onTouchStart={e => e.stopPropagation()}
+              sx={{
+                maxWidth: '100%',
+                maxHeight: 280,
+                borderRadius: '12px',
+                bgcolor: '#000',
+                display: 'block'
+              }}
+            />
+          ) : (
+            <Typography
+              key={i}
+              component='span'
+              variant='caption'
+              sx={{ color: inverted ? CHAT_C.onPrimary : CHAT_C.textSecondary }}
+            >
+              [视频]
+            </Typography>
           )
         }
         if (seg.type === 'image') {

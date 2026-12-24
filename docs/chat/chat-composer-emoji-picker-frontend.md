@@ -122,7 +122,7 @@ Content-Type: application/json
 - 插入字符串 = 选中的 canonical `token`（含方括号）。
 - 光标移到 token 之后；不收起面板（连续点多个表情）或第二次点击空白收起（产品二选一）。
 
-**与图片发送并存：** 若已有「图片」按钮在左侧，顺序建议：`[表情] [图片] [输入框] [发送]`，或表情紧贴输入框内侧。
+**与图/视频/礼物入口：** 图片、视频、礼物已收入 **「添加」操作层**（原礼物位改为 `+`），见 [chat-composer-attach-sheet-frontend.md](./chat-composer-attach-sheet-frontend.md)。底栏顺序建议：`[表情] [添加] [输入框] [发送]`。
 
 ---
 
@@ -187,7 +187,7 @@ components/WechatBracketEmojiPicker
 - [ ] `[偷笑]` 等已入库字典 **不再** 出现 `UNKNOWN_BRACKET_TOKEN`（导入场景 reparse 后同理）
 - [ ] 网格无重复 `emojiKey`；英文别名仅用于搜索映射到 canonical token
 - [ ] `assetUrl === null` 时 UI 不崩溃，回退 `label`/`raw`
-- [ ] 与图片消息、`imageKeys` 组合发送时 body 段与 image segment 顺序符合产品（一般先文本后图）
+- [ ] 旧版 `body`+`imageKeys`：先文本后图；新版 `segments`：按数组顺序交错文字与图片，且不与 `body`/`imageKeys` 混发
 
 ---
 

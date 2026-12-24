@@ -102,6 +102,8 @@ export type GiftSegment = {
 
 export type ChatImageKind = 'photo' | 'emoticon'
 
+export type ChatMediaKind = 'photo' | 'video'
+
 export type MessageSegment =
   | { type: 'text'; raw: string; text: string }
   | {
@@ -118,6 +120,15 @@ export type MessageSegment =
       assetUrl?: string | null
       mimeType?: string
       imageKind?: ChatImageKind
+      mediaKind?: ChatMediaKind
+      assetKey?: string
+    }
+  | {
+      type: 'video'
+      raw: string
+      assetUrl?: string | null
+      mimeType?: string
+      mediaKind?: ChatMediaKind
       assetKey?: string
     }
   | GiftSegment
@@ -355,10 +366,16 @@ export type ConversationLastMessage = {
   sender: MessageSender
 }
 
+export type LiveMessageSegmentInput =
+  | { type: 'text'; text: string }
+  | { type: 'image'; assetKey: string }
+  | { type: 'video'; assetKey: string }
+
 export type SendLiveMessageInput = {
   conversationId: string
   body: string
   imageKeys?: string[]
+  segments?: LiveMessageSegmentInput[]
   giftCode?: string
   clientMessageId?: string
   /** Same-conversation visible message id; omit / null for no quote. */
@@ -370,6 +387,23 @@ export type ChatMessageImageUpload = {
   objectKey: string
   assetUrl: string | null
   mimeType: string
+}
+
+export type ChatMessageVideoUploadUrl = {
+  objectKey: string
+  uploadUrl: string
+  method: 'PUT'
+  headers: {
+    'Content-Type': string
+    'Content-Length': string
+  }
+  expiresIn: number
+}
+
+export type ChatMessageVideoUpload = {
+  objectKey: string
+  mimeType: string
+  assetUrl: string | null
 }
 
 /** Result of POST .../library-images (album/emoticon入库, no timeline bubble). */
@@ -658,6 +692,7 @@ export type ConversationAlbumItem = {
   assetUrl: string | null
   mimeType?: string
   imageKind?: ChatImageKind
+  mediaKind?: ChatMediaKind
   /** Present on emoticon list items when the viewer has favorited this assetKey. */
   favorited?: boolean
   sentAtUtc: string
@@ -752,6 +787,14 @@ export type ChatV1Api = {
   sendLiveMessage: (input: SendLiveMessageInput) => Promise<TimelineMessage>
   uploadMessageImage: (conversationId: string, file: File) => Promise<ChatMessageImageUpload>
   uploadMessageImages: (conversationId: string, files: File[]) => Promise<ChatMessageImageUpload[]>
+  requestMessageVideoUploadUrl: (
+    conversationId: string,
+    input: { contentType: string; contentLength: number }
+  ) => Promise<ChatMessageVideoUploadUrl>
+  completeMessageVideoUpload: (
+    conversationId: string,
+    objectKey: string
+  ) => Promise<ChatMessageVideoUpload>
   /** Album/emoticon Tab 入库；不发时间线气泡. */
   uploadLibraryImages: (
     conversationId: string,

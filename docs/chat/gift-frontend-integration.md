@@ -5,7 +5,8 @@
 - [gift-backend-evaluation.md](./gift-backend-evaluation.md)（后端已落地契约）
 - [gift-frontend-evaluation-prompt.md](./gift-frontend-evaluation-prompt.md)（前端评估提纲）
 - [chat-timeline-frontend-integration.md](../chat-timeline-frontend-integration.md)（§6.2 渲染、§12 实时）
-- [chat-composer-emoji-picker-frontend.md](../chat-composer-emoji-picker-frontend.md)（底栏入口范式）
+- [chat-composer-emoji-picker-frontend.md](../chat-composer-emoji-picker-frontend.md)（表情入口）
+- [chat-composer-attach-sheet-frontend.md](../chat-composer-attach-sheet-frontend.md)（**添加**操作层：图片 / 视频 / 礼物）
 
 后端状态：**礼物目录 / 发送 / 实时 / 历史已实现（占位素材）**。前端可并行接面板、卡片、播放队列；真素材与播放器格式可后换。
 
@@ -27,7 +28,8 @@
 | 发送方成功自播 | **是（已锁）** | REST 201 成功后入队一次 |
 | 多标签严格只播一次 | **否（已锁）** | 仅当前标签页 `Set<messageId>` |
 | 音效默认关 | **是** | 第一版可无声 |
-| 素材已定 | **否** | 目录 `animation.format` 现为占位 `png`；播放器按 format 分支，未知则降级卡片 |
+| 素材已定 | **部分** | 后端契约已支持 `animation.format: svga`；当前目录条目仍为占位 `png`，真 SVGA URL 未上线 |
+| 完成口径 | **已区分** | 「后端目录类型与契约支持 SVGA」≠「SVGA 礼物播放可用」（需前端播放器 + 真素材 + CORS） |
 
 **结论：** 可复用现有消息通道（REST 发送 + Socket `chat.event` + message-sync）。不要新建礼物专用聊天系统。主要前端工作是：目录缓存、底栏面板、`gift` segment 卡片、独立播放调度器、来源区分（realtime/send vs history/sync）。
 
@@ -70,6 +72,75 @@ Authorization: Bearer <CHAT_ACCESS_TOKEN>
 - 进入聊天模块或打开面板时拉取；按会话生命周期内存缓存即可（条目少）。
 - **选择器**：`items.filter(i => i.sendable)`。
 - **重播解析**：`items.find(i => i.code === giftCode && i.version === giftVersion)`；找不到 → 只用消息快照缩略图 + 名称，不报发送失败。
+
+### 2.1.1 升版与发送选版（只传 `giftCode`）
+
+- 发送请求**不传** `giftVersion`；服务端 `requireSendable(giftCode)` 在同 `code` 的目录条目中取 **第一个** `sendable === true`（按 `list_order` 升序）。
+- 成功落库的消息 gift segment 写入**实际选中**的 `giftVersion` / `giftName` / `thumbnailUrl`（快照，非目录实时查询）。
+- 历史消息按 segment 内 `giftVersion` 查目录解析动画；旧版条目须保留在目录中且可 `sendable: false`，以便重播。
+- 更换动画素材（含 PNG → SVGA）应**新增 `version`**，将旧版设为不可发送；勿覆盖已发布 version 的 URL。
+
+### 2.1.2 管理端：上传素材并发布目录（`api.chat.gifts.manage` / SUPER）
+
+**设置 / 内管上传 SVGA 的逐步对接**（与聊天会话无关）见 **[gift-svga-upload-frontend.md](./gift-svga-upload-frontend.md)**。
+
+目录数据在 Postgres `gift_catalog_entries`；素材在 S3（`{ASSETS_ROOT_PREFIX}/gifts/{code}/v{version}/…`），对外 URL 由 `ASSETS_CDN_URL` 解析。需同时具备 `api.chat.use` 与 `api.chat.gifts.manage`（`SUPER` 放行）。
+
+**流程**
+
+1. `POST /api/v1/gifts/manage/upload-url` — 为 `animation` / `thumb` / `poster` 分别申请预签名 PUT（`animation` 传 `animationFormat`，如 `svga`；`Content-Type` 对 SVGA 用 `application/octet-stream`）。
+2. 浏览器或内管对返回的 `uploadUrl` 执行 **PUT**（带相同 `Content-Type`、`Content-Length`）。
+3. `POST /api/v1/gifts/manage/publish` — HEAD 校验对象存在后写入/更新目录；升版时设 `disableOtherSendableForCode: true` 关闭同 `code` 其它可发送版本。
+4. 普通用户 `GET /api/v1/gifts` 立即可见（无需发版）。
+
+**发布示例（SVGA 升版）**
+
+```json
+{
+  "code": "rose",
+  "version": "2",
+  "name": "玫瑰",
+  "animationFormat": "svga",
+  "durationMs": 4000,
+  "sendable": true,
+  "disableOtherSendableForCode": true,
+  "listOrder": 0,
+  "thumbImageExt": "png",
+  "includePoster": true
+}
+```
+
+**CORS 联调（运维）**：前端播放需对 CDN/S3 礼物前缀配置 **GET** 跨域；预签名 **PUT** 上传需单独 CORS。未完成 CORS 时仍可发礼物，但客户端不能称「SVGA 播放可用」。
+
+`GET /api/v1/gifts/manage/entries?code=` 返回对外字段 + `objectKeys`（排错用）。
+
+### 2.1.3 开关礼物是否可发送（`sendable`）
+
+前端专用说明见 **[gift-sendable-toggle-frontend.md](./gift-sendable-toggle-frontend.md)**。
+
+不要求 `api.chat.gifts.manage`，与拉目录相同：**`api.chat.use`（含 SUPER）**。
+
+```http
+PATCH /api/v1/gifts/sendable
+Authorization: Bearer <CHAT_ACCESS_TOKEN>
+Content-Type: application/json
+
+{
+  "code": "rose",
+  "version": "1",
+  "sendable": false,
+  "disableOtherSendableForCode": false
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `code` / `version` | 目录中已有条目 |
+| `sendable` | `false` = 面板不展示、新发送拒绝；历史消息仍可按 version 解析 |
+| `disableOtherSendableForCode` | 可选；仅在 `sendable: true` 时有意义：先关掉同 code 其它可发送版本 |
+
+成功：`data` 与目录单条同形。未知 code/version → `400 GIFT_UNKNOWN`。  
+不校验 S3 是否有素材，适合关闭迁移种子占位礼物。
 
 ### 2.2 发送礼物
 
@@ -135,9 +206,9 @@ function isGiftMessage(segments: { type: string }[]): boolean {
 
 ## 3. 交互对接（对齐评估 prompt §二）
 
-### 3.1 底栏礼物面板
+### 3.1 礼物选择面板（经「添加」操作层进入）
 
-- 入口：与表情选择器并列（输入框左侧或同级工具），打开 BottomSheet / Popover。
+- 入口：**非**底栏独立礼盒按钮。用户点底栏 **添加（+）** → 操作层选「礼物」→ 再打开礼物 BottomSheet / Popover（布局与交互见 [chat-composer-attach-sheet-frontend.md](../chat-composer-attach-sheet-frontend.md)）。
 - 只渲染 `sendable` 项：缩略图、名称、选中态；明确「发送」按钮（避免误触即送，若产品要「点选即送」需另确认；**默认建议：选中 + 发送**）。
 - 发送中：按钮 pending；失败可重试（同 `Idempotency-Key` + `clientMessageId`）；新一次赠送换新 ID。
 
@@ -218,19 +289,39 @@ function onGiftCandidate(msg: LiveMessage, source: 'send' | 'socket' | 'history'
 
 ## 5. 素材与播放器（第一版可并行）
 
-后端目录已预留 `animation.format: 'lottie' | 'webm' | 'apng' | 'png'`；当前占位均为 `png`。
+后端目录 `animation.format` 契约：`'lottie' | 'webm' | 'apng' | 'png' | 'svga'`（见 `GIFT_ANIMATION_FORMATS`）。当前运行目录占位均为 `png`；`svga` 为**新增格式**，真 `.svga` 条目待素材上线后按新 `version` 配置。
 
 | 格式 | 第一版建议 |
 | --- | --- |
 | `png` / 静态图 | **默认降级与占位主路径**：居中缩放 + 短 CSS（淡入/上浮），按时长结束 |
+| `svga` | **新增**：`animation.url` 为 `.svga` 文件；客户端按需加载 Web SVGA 播放器；正常结束以播放器完成事件为准，`durationMs` 作超时兜底；无声；失败降级 `posterUrl` 或卡片 |
 | `apng` / 动态 WebP | 有素材再启；注意循环与结束时机，用 `durationMs` 兜底 |
 | `lottie` | 有 JSON 再引入播放器；勿把 JSON 当 HTML 执行 |
 | `webm` | 需真机验证透明通道；不假定全 iPhone 可用 |
+| 未知 format | 旧客户端或未实现分支 → 降级礼物卡片 / `posterUrl`（与既有未知 format 约定一致） |
 
 统一适配器边界：`load / play / stop / dispose` + `onComplete / onError`；超时强制 `dispose`。  
 **不要**预加载全部大素材；仅预加载当前面板可见缩略图，动画按播放任务按需加载。
 
-占位 URL 现为 `cdn.example.com`，联调前需后端换成真实长期 CDN；前端应对加载失败做卡片降级。
+占位 URL 现为 `cdn.example.com`，联调前需后端换成真实长期 CDN；前端应对加载失败做卡片降级。SVGA 另需浏览器对素材 URL 的跨域 GET（CORS）验证通过后才能宣称「播放可用」。
+
+**SVGA 目录条目示例（URL 须替换为真实 CDN，勿使用编造地址）：**
+
+```json
+{
+  "code": "rose",
+  "version": "2",
+  "name": "玫瑰",
+  "thumbnailUrl": "<真实缩略图地址>",
+  "animation": {
+    "format": "svga",
+    "url": "<真实 .svga 地址>",
+    "durationMs": 4000,
+    "posterUrl": "<真实降级图片地址>"
+  },
+  "sendable": true
+}
+```
 
 ---
 

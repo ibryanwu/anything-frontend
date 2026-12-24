@@ -173,7 +173,7 @@ export default function MessageBubble({
   const invertedText = !isImportant && mine
 
   const renderPartBubble = (part: MessageDisplayPart, partIndex: number) => {
-    const isImagePart = part.kind === 'image'
+    const isImagePart = part.kind === 'image' || part.kind === 'video'
     const showDecorations = partIndex === decorationPartIndex
     const opensMenu = Boolean(onLongPress)
 

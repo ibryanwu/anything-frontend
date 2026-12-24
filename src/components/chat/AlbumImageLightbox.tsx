@@ -14,6 +14,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import RefreshIcon from '@mui/icons-material/Refresh'
 
 import ZoomableImage from '@/components/chat/ZoomableImage'
+import { isAlbumVideoItem } from '@/lib/chat/message-video-send'
 import type { ConversationAlbumItem } from '@/services/chat'
 
 type Props = {
@@ -252,13 +253,31 @@ export default function AlbumImageLightbox({
                 px: 1
               }}
             >
-              <ZoomableImage
-                key={current.id}
-                src={current.assetUrl!}
-                resetKey={index ?? 0}
-                onZoomChange={setImageZoomed}
-                onError={() => setFailedSrc(current.assetUrl)}
-              />
+              {isAlbumVideoItem(current) ? (
+                <Box
+                  component='video'
+                  key={current.id}
+                  src={current.assetUrl!}
+                  controls
+                  playsInline
+                  preload='metadata'
+                  onError={() => setFailedSrc(current.assetUrl)}
+                  sx={{
+                    maxWidth: '100%',
+                    maxHeight: '100%',
+                    width: '100%',
+                    bgcolor: '#000'
+                  }}
+                />
+              ) : (
+                <ZoomableImage
+                  key={current.id}
+                  src={current.assetUrl!}
+                  resetKey={index ?? 0}
+                  onZoomChange={setImageZoomed}
+                  onError={() => setFailedSrc(current.assetUrl)}
+                />
+              )}
             </Box>
           )
         ) : null}

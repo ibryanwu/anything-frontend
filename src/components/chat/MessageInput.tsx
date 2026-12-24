@@ -8,20 +8,28 @@ import Tooltip from '@mui/material/Tooltip'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import SendIcon from '@mui/icons-material/Send'
-import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
+import AddIcon from '@mui/icons-material/Add'
+import CloseIcon from '@mui/icons-material/Close'
 import EmojiEmotionsOutlinedIcon from '@mui/icons-material/EmojiEmotionsOutlined'
-import CardGiftcardOutlinedIcon from '@mui/icons-material/CardGiftcardOutlined'
 import CircularProgress from '@mui/material/CircularProgress'
 import { toast } from 'react-toastify'
 
+import ComposerAttachSheet, { type ComposerAttachKind } from '@/components/chat/ComposerAttachSheet'
 import GiftPickerPanel from '@/components/chat/GiftPickerPanel'
 import MessageQuoteComposerBar from '@/components/chat/MessageQuoteComposerBar'
 import WechatBracketEmojiPicker from '@/components/chat/WechatBracketEmojiPicker'
 import { useComposerEmojiDictionary, useGiftCatalog } from '@/hooks/chat/use-chat-queries'
-import type { GiftCatalogItem, TimelineMessage } from '@/services/chat'
+import type { GiftCatalogItem, LiveMessageSegmentInput, TimelineMessage } from '@/services/chat'
 import { chatApi } from '@/services/chat'
 import { ChatV1HttpError } from '@/services/chat'
 import { chatErrorMessage } from '@/lib/chat/error-messages'
+import {
+  ACCEPTED_VIDEO_ACCEPT,
+  isAllowedVideoFile,
+  MAX_MESSAGE_VIDEO_BYTES,
+  uploadConversationVideo,
+  videoContentType
+} from '@/lib/chat/message-video-send'
 import { CHAT_UI } from '@/components/chat/chat-ui-tokens'
 import { CHAT_C } from '@/components/chat/chat-color-vars'
 import { chatSecondaryIconButtonSx, chatSendButtonSx } from '@/components/chat/chat-button-styles'
@@ -29,6 +37,19 @@ import { chatSecondaryIconButtonSx, chatSendButtonSx } from '@/components/chat/c
 export type SendMessagePayload = {
   body: string
   imageKeys?: string[]
+  segments?: LiveMessageSegmentInput[]
+}
+
+type PendingImage = {
+  objectKey: string
+  assetUrl: string | null
+}
+
+type PendingVideo = {
+  objectKey: string
+  assetUrl: string | null
+  mimeType: string
+  previewUrl: string
 }
 
 type Props = {
@@ -37,6 +58,9 @@ type Props = {
   placeholder: string
   sendLabel: string
   photoLabel?: string
+  videoLabel?: string
+  attachLabel?: string
+  attachMenuLabel?: string
   emojiLabel?: string
   favoriteEmoticonsTabLabel?: string
   favoriteEmoticonsEmptyLabel?: string
@@ -100,7 +124,10 @@ export default function MessageInput({
   sourcePlatform = 'wechat',
   placeholder,
   sendLabel,
-  photoLabel = '照片',
+  photoLabel = '图片',
+  videoLabel = '视频',
+  attachLabel = '添加',
+  attachMenuLabel = '添加图片、视频或礼物',
   emojiLabel = '表情',
   favoriteEmoticonsTabLabel = '收藏的表情',
   favoriteEmoticonsEmptyLabel = '暂无收藏的表情',
@@ -117,18 +144,22 @@ export default function MessageInput({
   const theme = useTheme()
   const showTooltip = useMediaQuery(theme.breakpoints.up('sm'))
   const [text, setText] = useState('')
-  const [pendingKeys, setPendingKeys] = useState<string[]>([])
+  const [pendingImages, setPendingImages] = useState<PendingImage[]>([])
+  const [pendingVideo, setPendingVideo] = useState<PendingVideo | null>(null)
   const [uploading, setUploading] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [sending, setSending] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [attachOpen, setAttachOpen] = useState(false)
   const [giftOpen, setGiftOpen] = useState(false)
   const [giftSending, setGiftSending] = useState(false)
-  const fileRef = useRef<HTMLInputElement>(null)
+  const imageFileRef = useRef<HTMLInputElement>(null)
+  const videoFileRef = useRef<HTMLInputElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const emojiButtonRef = useRef<HTMLButtonElement>(null)
-  const giftButtonRef = useRef<HTMLButtonElement>(null)
+  const attachButtonRef = useRef<HTMLButtonElement>(null)
   const selectionRef = useRef({ start: 0, end: 0 })
+  const pendingVideoRef = useRef<PendingVideo | null>(null)
 
   const { data: emojiDict, isError: emojiDictError } = useComposerEmojiDictionary(sourcePlatform, 'v1')
   const {
@@ -139,7 +170,7 @@ export default function MessageInput({
   } = useGiftCatalog()
 
   const busy = disabled || sending || uploading
-  const canSend = Boolean(text.trim()) || pendingKeys.length > 0
+  const canSend = Boolean(text.trim()) || pendingImages.length > 0 || Boolean(pendingVideo)
 
   const focusComposer = useCallback(() => {
     queueMicrotask(() => {
@@ -150,6 +181,18 @@ export default function MessageInput({
   useEffect(() => {
     if (quotedMessage) focusComposer()
   }, [quotedMessage, focusComposer])
+
+  useEffect(() => {
+    pendingVideoRef.current = pendingVideo
+  }, [pendingVideo])
+
+  useEffect(() => {
+    return () => {
+      if (pendingVideoRef.current?.previewUrl) {
+        URL.revokeObjectURL(pendingVideoRef.current.previewUrl)
+      }
+    }
+  }, [])
 
   const captureSelection = useCallback(() => {
     const el = inputRef.current
@@ -182,14 +225,36 @@ export default function MessageInput({
     []
   )
 
+  const clearPendingVideo = useCallback(() => {
+    setPendingVideo(prev => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl)
+      return null
+    })
+  }, [])
+
   const submit = async () => {
     const value = text.trim()
-    if ((!value && pendingKeys.length === 0) || busy) return
+    if ((!value && pendingImages.length === 0 && !pendingVideo) || busy) return
     setSending(true)
     try {
-      await onSend({ body: value, imageKeys: pendingKeys.length ? pendingKeys : undefined })
+      if (pendingVideo) {
+        const segments: LiveMessageSegmentInput[] = []
+        if (value) segments.push({ type: 'text', text: value })
+        segments.push({ type: 'video', assetKey: pendingVideo.objectKey })
+        await onSend({ body: '', segments })
+      } else if (pendingImages.length) {
+        const segments: LiveMessageSegmentInput[] = []
+        if (value) segments.push({ type: 'text', text: value })
+        for (const image of pendingImages) {
+          segments.push({ type: 'image', assetKey: image.objectKey })
+        }
+        await onSend({ body: '', segments })
+      } else {
+        await onSend({ body: value })
+      }
       setText('')
-      setPendingKeys([])
+      setPendingImages([])
+      clearPendingVideo()
       selectionRef.current = { start: 0, end: 0 }
       focusComposer()
     } finally {
@@ -200,6 +265,11 @@ export default function MessageInput({
   const uploadImageFiles = useCallback(
     async (files: File[]) => {
       if (!files.length || busy) return
+      if (pendingVideo) {
+        toast.error('不能同时发图和视频')
+        if (imageFileRef.current) imageFileRef.current.value = ''
+        return
+      }
       const validFiles: File[] = []
       let hasInvalidType = false
       let hasOversized = false
@@ -223,14 +293,14 @@ export default function MessageInput({
         toast.error('单张图片大小不能超过 10MB')
       }
       if (!validFiles.length) {
-        if (fileRef.current) fileRef.current.value = ''
+        if (imageFileRef.current) imageFileRef.current.value = ''
         return
       }
 
-      const remaining = MAX_IMAGES - pendingKeys.length
+      const remaining = MAX_IMAGES - pendingImages.length
       if (remaining <= 0) {
         toast.info(`单条消息最多上传 ${MAX_IMAGES} 张图片`)
-        if (fileRef.current) fileRef.current.value = ''
+        if (imageFileRef.current) imageFileRef.current.value = ''
         return
       }
 
@@ -242,25 +312,80 @@ export default function MessageInput({
       setUploading(true)
       try {
         const uploaded = await chatApi.uploadMessageImages(conversationId, filesToUpload)
-        setPendingKeys(prev => [...prev, ...uploaded.map(item => item.objectKey)])
+        setPendingImages(prev => [
+          ...prev,
+          ...uploaded.map(item => ({ objectKey: item.objectKey, assetUrl: item.assetUrl }))
+        ])
       } catch (e) {
         const code = e instanceof ChatV1HttpError ? e.code : 'UNKNOWN'
         toast.error(chatErrorMessage(code, errorDict) ?? '上传失败')
       } finally {
         setUploading(false)
-        if (fileRef.current) fileRef.current.value = ''
+        if (imageFileRef.current) imageFileRef.current.value = ''
       }
     },
-    [busy, conversationId, errorDict, pendingKeys]
+    [busy, conversationId, errorDict, pendingImages.length, pendingVideo]
   )
 
-  const onPickFiles = async (files: FileList | null) => {
+  const uploadVideoFile = useCallback(
+    async (file: File) => {
+      if (busy) return
+      if (pendingImages.length) {
+        toast.error('不能同时发图和视频')
+        if (videoFileRef.current) videoFileRef.current.value = ''
+        return
+      }
+      if (pendingVideo) {
+        toast.info('每条消息最多 1 个视频')
+        if (videoFileRef.current) videoFileRef.current.value = ''
+        return
+      }
+      if (!isAllowedVideoFile(file)) {
+        toast.error('仅支持 MP4、MOV、WebM 格式的视频')
+        if (videoFileRef.current) videoFileRef.current.value = ''
+        return
+      }
+      if (file.size > MAX_MESSAGE_VIDEO_BYTES) {
+        toast.error('视频大小不能超过 100MB')
+        if (videoFileRef.current) videoFileRef.current.value = ''
+        return
+      }
+
+      const previewUrl = URL.createObjectURL(file)
+      setUploading(true)
+      try {
+        const uploaded = await uploadConversationVideo(conversationId, file)
+        setPendingVideo({
+          objectKey: uploaded.objectKey,
+          assetUrl: uploaded.assetUrl,
+          mimeType: uploaded.mimeType || videoContentType(file) || 'video/mp4',
+          previewUrl
+        })
+      } catch (e) {
+        URL.revokeObjectURL(previewUrl)
+        const code = e instanceof ChatV1HttpError ? e.code : 'UNKNOWN'
+        toast.error(chatErrorMessage(code, errorDict) ?? '上传失败')
+      } finally {
+        setUploading(false)
+        if (videoFileRef.current) videoFileRef.current.value = ''
+      }
+    },
+    [busy, conversationId, errorDict, pendingImages.length, pendingVideo]
+  )
+
+  const onPickImages = async (files: FileList | null) => {
     if (!files?.length) return
     await uploadImageFiles(Array.from(files))
   }
 
+  const onPickVideo = async (files: FileList | null) => {
+    const file = files?.[0]
+    if (!file) return
+    await uploadVideoFile(file)
+  }
+
   const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
-    if (busy || pendingKeys.length >= MAX_IMAGES) return
+    if (busy || pendingImages.length >= MAX_IMAGES || pendingVideo) return
     const images = filesFromClipboard(e.clipboardData.items)
     if (!images.length) return
     e.preventDefault()
@@ -283,11 +408,24 @@ export default function MessageInput({
     e.preventDefault()
     setDragging(false)
     if (busy || !e.dataTransfer.files?.length) return
-    void uploadImageFiles(Array.from(e.dataTransfer.files))
+    const files = Array.from(e.dataTransfer.files)
+    const videos = files.filter(file => isAllowedVideoFile(file))
+    const images = files.filter(file => isAllowedImageFile(file))
+    if (videos.length && images.length) {
+      toast.error('不能同时发图和视频')
+      return
+    }
+    if (videos.length) {
+      void uploadVideoFile(videos[0])
+      return
+    }
+    void uploadImageFiles(images.length ? images : files)
   }
 
   const openEmojiPicker = () => {
     captureSelection()
+    setAttachOpen(false)
+    setGiftOpen(false)
     setPickerOpen(true)
     if (emojiDictError || !emojiDict?.items?.length) {
       toast.info('经典表情暂不可用，可使用「收藏的表情」')
@@ -301,8 +439,34 @@ export default function MessageInput({
       void refetchGifts()
       return
     }
+    if (pendingImages.length || pendingVideo) {
+      toast.info('送礼物将取消当前图片/视频')
+      setPendingImages([])
+      clearPendingVideo()
+    }
     setGiftOpen(true)
     void refetchGifts()
+  }
+
+  const onAttachPick = (kind: ComposerAttachKind) => {
+    setAttachOpen(false)
+    if (kind === 'image') {
+      if (pendingVideo) {
+        toast.error('不能同时发图和视频')
+        return
+      }
+      imageFileRef.current?.click()
+      return
+    }
+    if (kind === 'video') {
+      if (pendingImages.length) {
+        toast.error('不能同时发图和视频')
+        return
+      }
+      videoFileRef.current?.click()
+      return
+    }
+    openGiftPicker()
   }
 
   const confirmGiftSend = async (gift: GiftCatalogItem) => {
@@ -320,17 +484,6 @@ export default function MessageInput({
     }
   }
 
-  const photoButton = (
-    <IconButton
-      aria-label={photoLabel}
-      disabled={busy || pendingKeys.length >= MAX_IMAGES}
-      onClick={() => fileRef.current?.click()}
-      sx={chatSecondaryIconButtonSx(pendingKeys.length > 0)}
-    >
-      {uploading ? <CircularProgress size={20} sx={{ color: CHAT_C.primary }} /> : <ImageOutlinedIcon />}
-    </IconButton>
-  )
-
   const emojiButton = (
     <IconButton
       ref={emojiButtonRef}
@@ -343,17 +496,23 @@ export default function MessageInput({
     </IconButton>
   )
 
-  const giftButton = onSendGift ? (
+  const attachButton = (
     <IconButton
-      ref={giftButtonRef}
-      aria-label={giftLabel}
+      ref={attachButtonRef}
+      aria-label={attachMenuLabel}
+      aria-expanded={attachOpen}
+      aria-haspopup='menu'
       disabled={busy || giftSending}
-      onClick={openGiftPicker}
-      sx={chatSecondaryIconButtonSx(giftOpen)}
+      onClick={() => {
+        setPickerOpen(false)
+        setGiftOpen(false)
+        setAttachOpen(open => !open)
+      }}
+      sx={chatSecondaryIconButtonSx(attachOpen || pendingImages.length > 0 || Boolean(pendingVideo))}
     >
-      <CardGiftcardOutlinedIcon />
+      {uploading ? <CircularProgress size={20} sx={{ color: CHAT_C.primary }} /> : <AddIcon />}
     </IconButton>
-  ) : null
+  )
 
   const sendButton = (
     <IconButton
@@ -387,21 +546,92 @@ export default function MessageInput({
         void submit()
       }}
     >
-      {pendingKeys.length > 0 ? (
-        <Box component='span' sx={{ fontSize: 11, color: CHAT_C.textSecondary, mb: 0.5, display: 'block' }}>
-          已选 {pendingKeys.length} 张图片
+      {pendingImages.length > 0 ? (
+        <Box sx={{ display: 'flex', gap: 0.75, mb: 0.75, overflowX: 'auto' }}>
+          {pendingImages.map(image => (
+            <Box
+              key={image.objectKey}
+              sx={{
+                position: 'relative',
+                width: 56,
+                height: 56,
+                borderRadius: '8px',
+                overflow: 'hidden',
+                flexShrink: 0,
+                bgcolor: CHAT_C.surfaceHover
+              }}
+            >
+              {image.assetUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={image.assetUrl}
+                  alt=''
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                />
+              ) : null}
+              <IconButton
+                aria-label='删除图片'
+                size='small'
+                onClick={() =>
+                  setPendingImages(prev => prev.filter(item => item.objectKey !== image.objectKey))
+                }
+                sx={{
+                  position: 'absolute',
+                  top: 0,
+                  right: 0,
+                  width: 20,
+                  height: 20,
+                  bgcolor: 'rgba(0,0,0,0.45)',
+                  color: '#fff',
+                  '&:hover': { bgcolor: 'rgba(0,0,0,0.6)' }
+                }}
+              >
+                <CloseIcon sx={{ fontSize: 12 }} />
+              </IconButton>
+            </Box>
+          ))}
+        </Box>
+      ) : null}
+      {pendingVideo ? (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.75 }}>
+          <Box
+            component='video'
+            src={pendingVideo.previewUrl || pendingVideo.assetUrl || undefined}
+            muted
+            playsInline
+            preload='metadata'
+            sx={{
+              width: 96,
+              height: 56,
+              borderRadius: '8px',
+              objectFit: 'cover',
+              bgcolor: '#000'
+            }}
+          />
+          <Box sx={{ fontSize: 12, color: CHAT_C.textSecondary, flex: 1 }}>已选视频</Box>
+          <IconButton aria-label='删除视频' size='small' onClick={clearPendingVideo}>
+            <CloseIcon fontSize='small' />
+          </IconButton>
         </Box>
       ) : null}
       <Box className='flex items-center' sx={{ gap: 1.25 }}>
         <input
-          ref={fileRef}
+          ref={imageFileRef}
           type='file'
           accept={ACCEPTED_IMAGE_ACCEPT}
           multiple
           className='hidden'
-          onChange={e => void onPickFiles(e.target.files)}
+          onChange={e => void onPickImages(e.target.files)}
         />
-        {showTooltip ? <Tooltip title={photoLabel}>{photoButton}</Tooltip> : photoButton}
+        <input
+          ref={videoFileRef}
+          type='file'
+          accept={ACCEPTED_VIDEO_ACCEPT}
+          className='hidden'
+          onChange={e => void onPickVideo(e.target.files)}
+        />
+        {showTooltip ? <Tooltip title={emojiLabel}>{emojiButton}</Tooltip> : emojiButton}
+        {showTooltip ? <Tooltip title={attachLabel}>{attachButton}</Tooltip> : attachButton}
         <TextField
           fullWidth
           size='small'
@@ -447,16 +677,6 @@ export default function MessageInput({
             }
           }}
         />
-        {showTooltip ? <Tooltip title={emojiLabel}>{emojiButton}</Tooltip> : emojiButton}
-        {giftButton
-          ? showTooltip
-            ? (
-                <Tooltip title={giftLabel}>{giftButton}</Tooltip>
-              )
-            : (
-                giftButton
-              )
-          : null}
         {showTooltip ? <Tooltip title={sendLabel}>{sendButton}</Tooltip> : sendButton}
       </Box>
       {quotedMessage && onClearQuote ? (
@@ -469,6 +689,16 @@ export default function MessageInput({
           />
         </Box>
       ) : null}
+      <ComposerAttachSheet
+        open={attachOpen}
+        anchorEl={attachButtonRef.current}
+        imageLabel={photoLabel}
+        videoLabel={videoLabel}
+        giftLabel={giftLabel}
+        giftEnabled={Boolean(onSendGift)}
+        onClose={() => setAttachOpen(false)}
+        onPick={onAttachPick}
+      />
       <WechatBracketEmojiPicker
         open={pickerOpen}
         anchorEl={emojiButtonRef.current}
@@ -483,7 +713,7 @@ export default function MessageInput({
       />
       <GiftPickerPanel
         open={giftOpen}
-        anchorEl={giftButtonRef.current}
+        anchorEl={attachButtonRef.current}
         items={giftItems}
         loading={giftLoading}
         sending={giftSending}

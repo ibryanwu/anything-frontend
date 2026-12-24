@@ -16,6 +16,7 @@ export function quoteSummaryText(bodyRaw: string, segments?: MessageSegment[]): 
   if (text) return text
 
   if (segments?.some(s => s.type === 'image')) return '[图片]'
+  if (segments?.some(s => s.type === 'video')) return '[视频]'
   const gift = segments?.find(s => s.type === 'gift')
   if (gift && 'giftName' in gift && gift.giftName) return `[礼物:${gift.giftName}]`
 

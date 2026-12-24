@@ -81,7 +81,7 @@ export default function MessageQuoteBubble({
                 WebkitBoxOrient: 'vertical',
                 overflow: 'hidden',
                 wordBreak: 'break-word',
-                '& img': { maxHeight: 48, maxWidth: '100%' }
+                '& img, & video': { maxHeight: 48, maxWidth: '100%' }
               }}
             >
               <MessageContent mode='segments' segments={segments} emojiLookup={emojiLookup} />

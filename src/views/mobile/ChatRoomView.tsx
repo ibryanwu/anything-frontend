@@ -69,8 +69,12 @@ import { useGiftEffectHost } from '@/hooks/chat/use-gift-effect-host'
 import { useConversationRealtime } from '@/hooks/chat/use-conversation-realtime'
 import { onGiftCandidate } from '@/lib/chat/gift-effect-queue'
 import { getGiftSegmentFromMessage } from '@/lib/chat/gift-segment'
+import {
+  imageAssetKeyFromSegment,
+  videoAssetKeyFromSegment
+} from '@/lib/chat/message-video-send'
 import { chatApi, ChatV1HttpError, chatSocket } from '@/services/chat'
-import type { TimelineMessage } from '@/services/chat'
+import type { LiveMessageSegmentInput, TimelineMessage } from '@/services/chat'
 import { chatErrorMessage } from '@/lib/chat/error-messages'
 import { getDisplayTimezone } from '@/lib/chat/display-timezone'
 import { alignTimelineMessageDisplay } from '@/lib/chat/format-message-time'
@@ -87,6 +91,9 @@ type Dict = {
     inputPlaceholder: string
     send: string
     uploadPhoto?: string
+    uploadVideo?: string
+    attach?: string
+    attachMenu?: string
     emoji?: string
     favoriteEmoticonsTab?: string
     favoriteEmoticonsEmpty?: string
@@ -918,7 +925,35 @@ function ChatRoomViewContent({
             })
             return
           }
-          if (m.bodyRaw || m.segments.some(s => s.type === 'image')) {
+
+          const hasVideo = m.segments.some(s => s.type === 'video')
+          const hasImage = m.segments.some(s => s.type === 'image')
+          if (hasVideo || hasImage) {
+            const segments: LiveMessageSegmentInput[] = []
+            for (const seg of m.segments) {
+              if (seg.type === 'text' && 'text' in seg && seg.text) {
+                segments.push({ type: 'text', text: seg.text })
+              } else if (seg.type === 'emoji' && 'raw' in seg && seg.raw) {
+                segments.push({ type: 'text', text: seg.raw })
+              } else if (seg.type === 'image') {
+                const assetKey = imageAssetKeyFromSegment(seg)
+                if (assetKey) segments.push({ type: 'image', assetKey })
+              } else if (seg.type === 'video') {
+                const assetKey = videoAssetKeyFromSegment(seg)
+                if (assetKey) segments.push({ type: 'video', assetKey })
+              }
+            }
+            if (segments.length) {
+              sendMessage.mutate({
+                body: '',
+                segments,
+                quotedMessageId: m.quote?.messageId
+              })
+              return
+            }
+          }
+
+          if (m.bodyRaw) {
             sendMessage.mutate({
               body: m.bodyRaw ?? '',
               imageKeys: undefined,
@@ -937,7 +972,10 @@ function ChatRoomViewContent({
         sourcePlatform={conversation?.sourcePlatform ?? 'wechat'}
         placeholder={dictionary.chat.inputPlaceholder}
         sendLabel={dictionary.chat.send}
-        photoLabel={dictionary.chat.uploadPhoto ?? '照片'}
+        photoLabel={dictionary.chat.uploadPhoto ?? '图片'}
+        videoLabel={dictionary.chat.uploadVideo ?? '视频'}
+        attachLabel={dictionary.chat.attach ?? '添加'}
+        attachMenuLabel={dictionary.chat.attachMenu ?? '添加图片、视频或礼物'}
         emojiLabel={dictionary.chat.emoji ?? '表情'}
         favoriteEmoticonsTabLabel={dictionary.chat.favoriteEmoticonsTab ?? '收藏的表情'}
         favoriteEmoticonsEmptyLabel={

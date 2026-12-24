@@ -21,6 +21,7 @@ import type {
   CommentsPage,
   CreateConversationInput,
   ListTimelineMessagesParams,
+  LiveMessageSegmentInput,
   MessageQuote,
   SendLiveMessageInput
 } from '@/services/chat'
@@ -467,6 +468,7 @@ export type SendLiveMessagePayload =
   | {
       body: string
       imageKeys?: string[]
+      segments?: LiveMessageSegmentInput[]
       quotedMessageId?: string | null
     }
   | SendGiftMessagePayload
@@ -601,11 +603,13 @@ export function useSendLiveMessage(conversationId: string) {
 
       const body = typeof payload === 'string' ? payload : payload.body
       const imageKeys = typeof payload === 'string' ? undefined : payload.imageKeys
+      const segments = typeof payload === 'string' ? undefined : payload.segments
       const quotedMessageId = typeof payload === 'string' ? undefined : payload.quotedMessageId
       const input: SendLiveMessageInput = {
         conversationId,
-        body,
-        imageKeys,
+        body: segments?.length ? '' : body,
+        imageKeys: segments?.length ? undefined : imageKeys,
+        segments,
         quotedMessageId,
         clientMessageId: createIdempotencyKey(),
         idempotencyKey: createIdempotencyKey()

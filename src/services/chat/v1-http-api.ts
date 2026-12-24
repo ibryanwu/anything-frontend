@@ -283,18 +283,35 @@ return Array.isArray(data) ? data : data.items
   },
 
   async sendLiveMessage(input) {
-    const { conversationId, body, imageKeys, giftCode, clientMessageId, quotedMessageId, idempotencyKey } =
-      input
+    const {
+      conversationId,
+      body,
+      imageKeys,
+      segments,
+      giftCode,
+      clientMessageId,
+      quotedMessageId,
+      idempotencyKey
+    } = input
+
+    const payload =
+      segments && segments.length > 0
+        ? {
+            segments,
+            clientMessageId,
+            ...(quotedMessageId ? { quotedMessageId } : {})
+          }
+        : {
+            body,
+            imageKeys,
+            giftCode,
+            clientMessageId,
+            ...(quotedMessageId ? { quotedMessageId } : {})
+          }
 
     return chatV1Post(
       `/conversations/${conversationId}/messages`,
-      {
-        body,
-        imageKeys,
-        giftCode,
-        clientMessageId,
-        ...(quotedMessageId ? { quotedMessageId } : {})
-      },
+      payload,
       withIdempotencyKey(idempotencyKey)
     )
   },
@@ -358,6 +375,20 @@ return Array.isArray(data) ? data : data.items
     }
 
     return []
+  },
+
+  async requestMessageVideoUploadUrl(conversationId, input) {
+    return chatV1Post(
+      `/conversations/${conversationId}/message-videos/upload-url`,
+      {
+        contentType: input.contentType,
+        contentLength: input.contentLength
+      }
+    )
+  },
+
+  async completeMessageVideoUpload(conversationId, objectKey) {
+    return chatV1Post(`/conversations/${conversationId}/message-videos/complete`, { objectKey })
   },
 
   async uploadLibraryImages(conversationId, files, imageKind) {

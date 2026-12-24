@@ -1,7 +1,7 @@
 import { isGiftSegment } from '@/lib/chat/gift-segment'
 import type { MessageSegment } from '@/services/chat'
 
-export type MessageDisplayPartKind = 'text' | 'image' | 'gift'
+export type MessageDisplayPartKind = 'text' | 'image' | 'video' | 'gift'
 
 export type MessageDisplayPart = {
   kind: MessageDisplayPartKind
@@ -9,6 +9,7 @@ export type MessageDisplayPart = {
 }
 
 function segmentDisplayKind(seg: MessageSegment): MessageDisplayPartKind {
+  if (seg.type === 'video') return 'video'
   if (seg.type === 'image') return 'image'
   if (isGiftSegment(seg)) return 'gift'
 

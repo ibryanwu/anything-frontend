@@ -47,6 +47,7 @@ import {
   MAX_MESSAGE_IMAGE_BYTES,
   uploadLibraryImages
 } from '@/lib/chat/message-image-send'
+import { isAlbumVideoItem } from '@/lib/chat/message-video-send'
 import { ChatV1HttpError } from '@/services/chat'
 import type { ConversationAlbumItem, EmoticonFavoriteItem } from '@/services/chat'
 
@@ -504,7 +505,14 @@ export default function ConversationAlbumView({
       if (kind === 'emoticons' && emoticonPanel === 'favorites') {
         await sendEmoticonFavorite.mutateAsync(item.id)
       } else {
-        await sendMessage.mutateAsync({ body: '', imageKeys: [item.assetKey] })
+        if (isAlbumVideoItem(item)) {
+          await sendMessage.mutateAsync({
+            body: '',
+            segments: [{ type: 'video', assetKey: item.assetKey }]
+          })
+        } else {
+          await sendMessage.mutateAsync({ body: '', imageKeys: [item.assetKey] })
+        }
       }
       setViewerIndex(null)
       onEmoticonSent?.()
@@ -512,6 +520,7 @@ export default function ConversationAlbumView({
       const code = e instanceof ChatV1HttpError ? e.code : 'UNKNOWN'
       if (code === 'NOT_FOUND' || code === 'VALIDATION_FAILED') {
         toast.error(kind === 'emoticons' ? '表情不可用，请换一张' : '图片不可用，请换一张')
+
         return
       }
       toast.error(chatErrorMessage(code, errorDict))
@@ -558,6 +567,25 @@ export default function ConversationAlbumView({
         {broken ? (
           <BrokenImageOutlinedIcon
             sx={{ fontSize: 24, color: CHAT_C.textSecondary, opacity: 0.6 }}
+          />
+        ) : isAlbumVideoItem(item) ? (
+          <Box
+            component='video'
+            src={item.assetUrl!}
+            muted
+            playsInline
+            preload='metadata'
+            onError={() =>
+              setBrokenIds(prev => (prev[item.id] ? prev : { ...prev, [item.id]: true }))
+            }
+            sx={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              display: 'block',
+              pointerEvents: 'none',
+              bgcolor: '#000'
+            }}
           />
         ) : (
           // eslint-disable-next-line @next/next/no-img-element

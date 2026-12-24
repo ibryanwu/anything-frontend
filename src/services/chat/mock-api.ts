@@ -1,4 +1,5 @@
 import { normalizeMessageComments } from '@/lib/chat/normalize-message-comment'
+import { mockVideoAssetUrl, mockVideoMimeType, rememberMockVideoAsset } from '@/lib/chat/mock-video-store'
 import { segmentMessageBodyPlainText } from '@/lib/emoji/segment-message-body'
 
 import {
@@ -258,12 +259,40 @@ async function listMockConversationMedia(
   const messageItems: ConversationAlbumItem[] = allMessages.flatMap(m => {
     const month = (m.sentAtLocal || m.sentAt).slice(0, 7)
 
-    return (m.segments ?? []).flatMap((seg, segmentIndex) => {
+    return (m.segments ?? []).flatMap((seg, segmentIndex): ConversationAlbumItem[] => {
+      const id = `${m.id}:${segmentIndex}`
+      if (hiddenAlbumItemIds.has(id)) return []
+
+      if (seg.type === 'video') {
+        if (kind !== 'album') return []
+        const mimeType = 'mimeType' in seg ? seg.mimeType : undefined
+        const assetKey =
+          'assetKey' in seg && seg.assetKey
+            ? seg.assetKey
+            : String(seg.raw ?? '').replace(/^\[video:(.+)\]$/, '$1')
+
+        return [
+          {
+            id,
+            source: 'message' as const,
+            messageId: m.id,
+            segmentIndex,
+            libraryItemId: null,
+            assetKey,
+            assetUrl: seg.assetUrl ?? mockVideoAssetUrl(assetKey),
+            mimeType,
+            mediaKind: 'video' as const,
+            sentAtUtc: m.sentAt,
+            sentAtLocal: m.sentAtLocal || m.sentAt,
+            month,
+            participantId: m.sender?.participantId ?? null
+          }
+        ]
+      }
+
       if (seg.type !== 'image') return []
       const emoticon = segmentImageKind(seg)
       if (kind === 'album' ? emoticon === 'emoticon' : emoticon !== 'emoticon') return []
-      const id = `${m.id}:${segmentIndex}`
-      if (hiddenAlbumItemIds.has(id)) return []
       const mimeType = 'mimeType' in seg ? seg.mimeType : undefined
       const assetKey =
         'assetKey' in seg && seg.assetKey
@@ -281,6 +310,7 @@ async function listMockConversationMedia(
           assetUrl: seg.assetUrl ?? null,
           mimeType,
           imageKind: segmentImageKind(seg),
+          mediaKind: 'photo' as const,
           favorited:
             kind === 'emoticons' ? mockFavoriteForAssetKey(assetKey) : undefined,
           sentAtUtc: m.sentAt,
@@ -775,6 +805,34 @@ return {
     })
   },
 
+  async requestMessageVideoUploadUrl(conversationId, input) {
+    await delay(80)
+    const objectKey = `mock-media/${conversationId}/${Date.now()}-video`
+    rememberMockVideoAsset(objectKey, '', input.contentType)
+
+    return {
+      objectKey,
+      uploadUrl: 'https://mock.invalid/upload',
+      method: 'PUT' as const,
+      headers: {
+        'Content-Type': input.contentType,
+        'Content-Length': String(input.contentLength)
+      },
+      expiresIn: 900
+    }
+  },
+
+  async completeMessageVideoUpload(_conversationId, objectKey) {
+    await delay(80)
+    const mimeType = mockVideoMimeType(objectKey) ?? 'video/mp4'
+
+    return {
+      objectKey,
+      mimeType,
+      assetUrl: mockVideoAssetUrl(objectKey)
+    }
+  },
+
   async uploadLibraryImages(conversationId, files, imageKind = 'photo') {
     await delay(150)
     const now = new Date()
@@ -939,7 +997,11 @@ return {
       segments = [giftSeg]
       bodyRaw = giftSeg.raw
     } else {
-      const imageKeys = input.imageKeys ?? []
+      const ordered = input.segments ?? []
+      const imageKeys = ordered.length
+        ? ordered.filter(s => s.type === 'image').map(s => s.assetKey)
+        : (input.imageKeys ?? [])
+      const videoKeys = ordered.filter(s => s.type === 'video').map(s => s.assetKey)
       const imageSegments = imageKeys.map(key => {
         let assetUrl: string | null = mockImageUrls[key] ?? null
         let mimeType = mockImageMimes[key]
@@ -968,12 +1030,28 @@ return {
           raw: key.startsWith('[image:') ? key : `[image:${key}]`,
           assetUrl,
           mimeType: resolvedMime,
-          imageKind
+          imageKind,
+          mediaKind: 'photo' as const,
+          assetKey: key.startsWith('[image:') ? key.replace(/^\[image:(.+)\]$/, '$1') : key
         }
       })
-      const textPart = input.body.trim()
+      const videoSegments = videoKeys.map(key => ({
+        type: 'video' as const,
+        raw: key.startsWith('[video:') ? key : `[video:${key}]`,
+        assetUrl: mockVideoAssetUrl(key),
+        mimeType: mockVideoMimeType(key) ?? 'video/mp4',
+        mediaKind: 'video' as const,
+        assetKey: key.startsWith('[video:') ? key.replace(/^\[video:(.+)\]$/, '$1') : key
+      }))
+      const textPart = ordered.length
+        ? ordered
+            .filter(s => s.type === 'text')
+            .map(s => s.text)
+            .join('')
+            .trim()
+        : input.body.trim()
       const textSeg = textPart ? segmentMessageBodyPlainText(textPart) : []
-      segments = [...textSeg, ...imageSegments]
+      segments = [...textSeg, ...imageSegments, ...videoSegments]
       bodyRaw = segments.map(s => s.raw).join('') || input.body
     }
     let quote: MessageQuote | null = null
