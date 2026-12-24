@@ -97,6 +97,8 @@
       "sendEmoticon": "发送",
       "addEmoticon": "新增",
       "pickEmoticonFromAlbum": "从相册选择",
+      "pickAlbumImage": "图片",
+      "pickAlbumVideo": "视频",
       "pasteEmoticon": "粘贴",
       "pasteEmoticonHint": "长按此处粘贴图片或 GIF，或按 Cmd/Ctrl+V",
       "allEmoticons": "全部",

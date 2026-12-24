@@ -64,24 +64,32 @@ export default function AlbumImageLightbox({
   const [imageZoomed, setImageZoomed] = useState(false)
   const touchStartX = useRef<number | null>(null)
   const touchStartY = useRef<number | null>(null)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
 
   const hasPrev = open && index > 0
   const hasNext = open && index < items.length - 1
 
+  const pauseCurrentVideo = useCallback(() => {
+    videoRef.current?.pause()
+  }, [])
+
   const goPrev = useCallback(() => {
     if (index !== null && index > 0) {
+      pauseCurrentVideo()
       onChangeIndex(index - 1)
     }
-  }, [index, onChangeIndex])
+  }, [index, onChangeIndex, pauseCurrentVideo])
 
   const goNext = useCallback(() => {
     if (index !== null && index < items.length - 1) {
+      pauseCurrentVideo()
       onChangeIndex(index + 1)
     }
-  }, [index, items.length, onChangeIndex])
+  }, [index, items.length, onChangeIndex, pauseCurrentVideo])
 
   useEffect(() => {
     setImageZoomed(false)
+    setFailedSrc(null)
   }, [index, open])
 
   useEffect(() => {
@@ -257,6 +265,7 @@ export default function AlbumImageLightbox({
                 <Box
                   component='video'
                   key={current.id}
+                  ref={videoRef}
                   src={current.assetUrl!}
                   controls
                   playsInline

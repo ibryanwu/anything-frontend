@@ -20,6 +20,7 @@ import {
   type AddEmoticonFavoriteInput,
   type ChatImageKind,
   type ChatLibraryImageUpload,
+  type ChatLibraryVideoUpload,
   type ChatSession,
   type ChatV1Api,
   type ConversationAlbumItem,
@@ -326,11 +327,19 @@ async function listMockConversationMedia(
     .filter(item => {
       if (item.conversationId !== params.conversationId) return false
       if (hiddenAlbumItemIds.has(item.id)) return false
+      const isVideo = item.mediaKind === 'video' || Boolean(item.mimeType?.startsWith('video/'))
+      if (kind === 'emoticons' && isVideo) return false
+      if (kind === 'album' && isVideo) return true
       const emoticon = albumItemImageKind(item)
+
       return kind === 'album' ? emoticon !== 'emoticon' : emoticon === 'emoticon'
     })
     .map(({ conversationId: _cid, ...item }) => ({
       ...item,
+      assetUrl:
+        item.mediaKind === 'video' || item.mimeType?.startsWith('video/')
+          ? (item.assetUrl ?? mockVideoAssetUrl(item.assetKey))
+          : item.assetUrl,
       favorited:
         kind === 'emoticons' ? mockFavoriteForAssetKey(item.assetKey) : undefined
     }))
@@ -833,6 +842,61 @@ return {
     }
   },
 
+  async requestLibraryVideoUploadUrl(conversationId, input) {
+    await delay(80)
+    const objectKey = `mock-library/${conversationId}/${Date.now()}-video`
+    rememberMockVideoAsset(objectKey, '', input.contentType)
+
+    return {
+      objectKey,
+      uploadUrl: 'https://mock.invalid/upload',
+      method: 'PUT' as const,
+      headers: {
+        'Content-Type': input.contentType,
+        'Content-Length': String(input.contentLength)
+      },
+      expiresIn: 900
+    }
+  },
+
+  async completeLibraryVideoUpload(conversationId, objectKey) {
+    await delay(80)
+    const mimeType = mockVideoMimeType(objectKey) ?? 'video/mp4'
+    const assetUrl = mockVideoAssetUrl(objectKey)
+    const libraryItemId = `lib-${Date.now()}-video`
+    const id = `library:${libraryItemId}`
+    const now = new Date()
+    const sentAtUtc = now.toISOString()
+    const sentAtLocal = sentAtUtc.slice(0, 19)
+    const month = sentAtLocal.slice(0, 7)
+
+    libraryItemsStore.unshift({
+      conversationId,
+      id,
+      source: 'library',
+      messageId: null,
+      segmentIndex: null,
+      libraryItemId,
+      assetKey: objectKey,
+      assetUrl,
+      mimeType,
+      mediaKind: 'video',
+      sentAtUtc,
+      sentAtLocal,
+      month,
+      participantId: 'mock-self'
+    })
+
+    return {
+      objectKey,
+      mimeType,
+      assetUrl,
+      libraryItemId,
+      id,
+      mediaKind: 'video'
+    } satisfies ChatLibraryVideoUpload
+  },
+
   async uploadLibraryImages(conversationId, files, imageKind = 'photo') {
     await delay(150)
     const now = new Date()
@@ -1035,14 +1099,21 @@ return {
           assetKey: key.startsWith('[image:') ? key.replace(/^\[image:(.+)\]$/, '$1') : key
         }
       })
-      const videoSegments = videoKeys.map(key => ({
-        type: 'video' as const,
-        raw: key.startsWith('[video:') ? key : `[video:${key}]`,
-        assetUrl: mockVideoAssetUrl(key),
-        mimeType: mockVideoMimeType(key) ?? 'video/mp4',
-        mediaKind: 'video' as const,
-        assetKey: key.startsWith('[video:') ? key.replace(/^\[video:(.+)\]$/, '$1') : key
-      }))
+      const videoSegments = videoKeys.map(key => {
+        const assetKey = key.startsWith('[video:') ? key.replace(/^\[video:(.+)\]$/, '$1') : key
+        const lib = libraryItemsStore.find(
+          item => item.conversationId === input.conversationId && item.assetKey === assetKey
+        )
+
+        return {
+          type: 'video' as const,
+          raw: key.startsWith('[video:') ? key : `[video:${key}]`,
+          assetUrl: mockVideoAssetUrl(assetKey) ?? lib?.assetUrl ?? null,
+          mimeType: mockVideoMimeType(assetKey) ?? lib?.mimeType ?? 'video/mp4',
+          mediaKind: 'video' as const,
+          assetKey
+        }
+      })
       const textPart = ordered.length
         ? ordered
             .filter(s => s.type === 'text')

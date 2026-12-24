@@ -343,6 +343,8 @@ function ChatRoomViewContent({
     addEmoticon: dictionary.chat.markedFilter?.addEmoticon ?? '新增',
     pickEmoticonFromAlbum:
       dictionary.chat.markedFilter?.pickEmoticonFromAlbum ?? '从相册选择',
+    pickAlbumImage: dictionary.chat.markedFilter?.pickAlbumImage ?? '图片',
+    pickAlbumVideo: dictionary.chat.markedFilter?.pickAlbumVideo ?? '视频',
     pasteEmoticon: dictionary.chat.markedFilter?.pasteEmoticon ?? '粘贴',
     pasteEmoticonHint:
       dictionary.chat.markedFilter?.pasteEmoticonHint ??

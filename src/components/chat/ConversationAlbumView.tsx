@@ -18,9 +18,11 @@ import Typography from '@mui/material/Typography'
 import AddOutlinedIcon from '@mui/icons-material/AddOutlined'
 import BrokenImageOutlinedIcon from '@mui/icons-material/BrokenImageOutlined'
 import ContentPasteOutlinedIcon from '@mui/icons-material/ContentPasteOutlined'
+import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutline'
 import PhotoOutlinedIcon from '@mui/icons-material/PhotoOutlined'
 import StarIcon from '@mui/icons-material/Star'
 import StarBorderIcon from '@mui/icons-material/StarBorder'
+import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
 import { toast } from 'react-toastify'
 import { useTheme } from '@mui/material/styles'
 
@@ -47,7 +49,13 @@ import {
   MAX_MESSAGE_IMAGE_BYTES,
   uploadLibraryImages
 } from '@/lib/chat/message-image-send'
-import { isAlbumVideoItem } from '@/lib/chat/message-video-send'
+import {
+  ACCEPTED_VIDEO_ACCEPT,
+  isAlbumVideoItem,
+  isAllowedVideoFile,
+  MAX_MESSAGE_VIDEO_BYTES,
+  uploadLibraryVideo
+} from '@/lib/chat/message-video-send'
 import { ChatV1HttpError } from '@/services/chat'
 import type { ConversationAlbumItem, EmoticonFavoriteItem } from '@/services/chat'
 
@@ -62,6 +70,8 @@ type Props = {
   sendLabel?: string
   addLabel?: string
   pickFromAlbumLabel?: string
+  pickAlbumImageLabel?: string
+  pickAlbumVideoLabel?: string
   pasteLabel?: string
   pasteHintLabel?: string
   cancelLabel?: string
@@ -80,9 +90,9 @@ const COPY: Record<
   { empty: string; loadError: string; loadFailed: string }
 > = {
   album: {
-    empty: '暂无图片',
+    empty: '暂无图片或视频',
     loadError: '相册加载失败',
-    loadFailed: '图片加载失败'
+    loadFailed: '加载失败'
   },
   emoticons: {
     empty: '暂无表情',
@@ -108,6 +118,8 @@ export default function ConversationAlbumView({
   sendLabel = '发送',
   addLabel = '新增',
   pickFromAlbumLabel = '从相册选择',
+  pickAlbumImageLabel = '图片',
+  pickAlbumVideoLabel = '视频',
   pasteLabel = '粘贴',
   pasteHintLabel,
   cancelLabel = '取消',
@@ -148,6 +160,7 @@ export default function ConversationAlbumView({
   const [addSheetStep, setAddSheetStep] = useState<'menu' | 'paste'>('menu')
   const sentinelRef = useRef<HTMLDivElement | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)
+  const videoFileRef = useRef<HTMLInputElement | null>(null)
   const pasteInputRef = useRef<HTMLTextAreaElement | null>(null)
   const addingRef = useRef(false)
 
@@ -258,28 +271,42 @@ export default function ConversationAlbumView({
   }, [])
 
   const mapUploadError = useCallback(
-    (e: unknown) => {
-      const invalidLabel = kind === 'emoticons' ? '请选择有效的图片' : '请选择有效的图片'
+    (e: unknown, media: 'image' | 'video' = 'image') => {
+      const invalidLabel = media === 'video' ? '请选择有效的视频' : '请选择有效的图片'
       const formatLabel =
-        kind === 'emoticons' ? '仅支持 JPEG / PNG / GIF' : '仅支持 JPEG / PNG'
+        media === 'video'
+          ? '仅支持 MP4 / MOV / WebM'
+          : kind === 'emoticons'
+            ? '仅支持 JPEG / PNG / GIF'
+            : '仅支持 JPEG / PNG'
       if (e instanceof Error && e.message === 'UPLOAD_EMPTY') {
         toast.error(invalidLabel)
+
+        return
+      }
+      if (e instanceof Error && (e.message === 'UNSUPPORTED_VIDEO' || e.message === 'VIDEO_TOO_LARGE')) {
+        toast.error(e.message === 'VIDEO_TOO_LARGE' ? '视频不能超过 100MB' : formatLabel)
+
         return
       }
       if (e instanceof ChatV1HttpError) {
         if (e.status === 413) {
-          toast.error('单张不能超过 10MB')
+          toast.error(media === 'video' ? '视频不能超过 100MB' : '单张不能超过 10MB')
+
           return
         }
         if (e.status === 400 || e.code === 'VALIDATION_FAILED') {
           toast.error(formatLabel)
+
           return
         }
         if (e.status === 403 || e.code === 'FORBIDDEN') {
           toast.error('无权上传')
+
           return
         }
         toast.error(chatErrorMessage(e.code, errorDict) ?? '上传失败，请重试')
+
         return
       }
       toast.error('上传失败，请重试')
@@ -351,6 +378,53 @@ export default function ConversationAlbumView({
     [album, closeAddSheet, conversationId, kind, mapUploadError]
   )
 
+  /** 相册 Tab 视频入库：library-videos；不发时间线气泡. */
+  const addVideoFromFile = useCallback(
+    async (file: File) => {
+      if (addingRef.current) return
+      if (kind !== 'album') return
+
+      if (!isAllowedVideoFile(file)) {
+        toast.error('仅支持 MP4 / MOV / WebM')
+        if (videoFileRef.current) videoFileRef.current.value = ''
+
+        return
+      }
+      if (!file.size) {
+        toast.error('请选择有效的视频')
+        if (videoFileRef.current) videoFileRef.current.value = ''
+
+        return
+      }
+      if (file.size > MAX_MESSAGE_VIDEO_BYTES) {
+        toast.error('视频不能超过 100MB')
+        if (videoFileRef.current) videoFileRef.current.value = ''
+
+        return
+      }
+
+      addingRef.current = true
+      setAdding(true)
+      try {
+        const uploaded = await uploadLibraryVideo(conversationId, file)
+        if (!uploaded.objectKey || !uploaded.libraryItemId) {
+          throw new Error('UPLOAD_EMPTY')
+        }
+        toast.success('已添加')
+        closeAddSheet()
+        setBrokenIds({})
+        await album.refetch()
+      } catch (e) {
+        mapUploadError(e, 'video')
+      } finally {
+        addingRef.current = false
+        setAdding(false)
+        if (videoFileRef.current) videoFileRef.current.value = ''
+      }
+    },
+    [album, closeAddSheet, conversationId, kind, mapUploadError]
+  )
+
   const addMediaFromImages = useCallback(
     async (images: File[]) => {
       if (addingRef.current) return false
@@ -404,6 +478,12 @@ export default function ConversationAlbumView({
     closeAddSheet()
     // Let the sheet close before opening the native picker (iOS).
     window.setTimeout(() => fileRef.current?.click(), 180)
+  }
+
+  const handlePickVideo = () => {
+    if (kind !== 'album') return
+    closeAddSheet()
+    window.setTimeout(() => videoFileRef.current?.click(), 180)
   }
 
   const handlePasteFromSheet = () => {
@@ -519,7 +599,13 @@ export default function ConversationAlbumView({
     } catch (e) {
       const code = e instanceof ChatV1HttpError ? e.code : 'UNKNOWN'
       if (code === 'NOT_FOUND' || code === 'VALIDATION_FAILED') {
-        toast.error(kind === 'emoticons' ? '表情不可用，请换一张' : '图片不可用，请换一张')
+        toast.error(
+          kind === 'emoticons'
+            ? '表情不可用，请换一张'
+            : isAlbumVideoItem(item)
+              ? '视频不可用，请换一个'
+              : '图片不可用，请换一张'
+        )
 
         return
       }
@@ -531,6 +617,12 @@ export default function ConversationAlbumView({
     const file = files?.[0]
     if (!file) return
     void addMediaFromFile(file)
+  }
+
+  const onPickVideo = (files: FileList | null) => {
+    const file = files?.[0]
+    if (!file) return
+    void addVideoFromFile(file)
   }
 
   const renderGridItem = (item: ConversationAlbumItem, showFavoriteStar: boolean) => {
@@ -605,6 +697,17 @@ export default function ConversationAlbumView({
             }}
           />
         )}
+        {!broken && isAlbumVideoItem(item) ? (
+          <PlayCircleOutlineIcon
+            sx={{
+              position: 'absolute',
+              fontSize: 36,
+              color: 'rgba(255,255,255,0.92)',
+              filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.55))',
+              pointerEvents: 'none'
+            }}
+          />
+        ) : null}
         {showFavoriteStar ? (
           <Box
             component='span'
@@ -774,6 +877,15 @@ export default function ConversationAlbumView({
         className='hidden'
         onChange={e => onPickFile(e.target.files)}
       />
+      {kind === 'album' ? (
+        <input
+          ref={videoFileRef}
+          type='file'
+          accept={ACCEPTED_VIDEO_ACCEPT}
+          className='hidden'
+          onChange={e => onPickVideo(e.target.files)}
+        />
+      ) : null}
 
       <Box
         sx={{
@@ -1007,8 +1119,26 @@ export default function ConversationAlbumView({
                   '&:hover': { bgcolor: CHAT_C.actionMenuHover }
                 }}
               >
-                {pickFromAlbumLabel}
+                {kind === 'album' ? pickAlbumImageLabel : pickFromAlbumLabel}
               </Button>
+              {kind === 'album' ? (
+                <Button
+                  fullWidth
+                  color='inherit'
+                  startIcon={<VideocamOutlinedIcon />}
+                  onClick={handlePickVideo}
+                  disabled={adding}
+                  sx={{
+                    justifyContent: 'flex-start',
+                    minHeight: CHAT_UI.touchMin,
+                    px: 1.5,
+                    color: CHAT_C.actionMenuFg,
+                    '&:hover': { bgcolor: CHAT_C.actionMenuHover }
+                  }}
+                >
+                  {pickAlbumVideoLabel}
+                </Button>
+              ) : null}
               <Button
                 fullWidth
                 color='inherit'

@@ -412,6 +412,13 @@ export type ChatLibraryImageUpload = ChatMessageImageUpload & {
   id: string
 }
 
+/** Result of POST .../library-videos/complete (album入库, no timeline bubble). */
+export type ChatLibraryVideoUpload = ChatMessageVideoUpload & {
+  libraryItemId: string
+  id: string
+  mediaKind: 'video'
+}
+
 /** Chat v1 profile snapshot returned after avatar upload (no dedicated GET /me). */
 export type ChatMeProfile = {
   id: string
@@ -801,6 +808,15 @@ export type ChatV1Api = {
     files: File[],
     imageKind?: ChatImageKind
   ) => Promise<ChatLibraryImageUpload[]>
+  /** Album Tab 视频入库：预签名直传；不发时间线气泡. */
+  requestLibraryVideoUploadUrl: (
+    conversationId: string,
+    input: { contentType: string; contentLength: number }
+  ) => Promise<ChatMessageVideoUploadUrl>
+  completeLibraryVideoUpload: (
+    conversationId: string,
+    objectKey: string
+  ) => Promise<ChatLibraryVideoUpload>
   listEmoticonFavorites: (params?: {
     limit?: number
     cursor?: string

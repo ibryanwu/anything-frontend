@@ -72,6 +72,8 @@ export type MarkedMessagesDrawerLabels = {
   sendEmoticon?: string
   addEmoticon?: string
   pickEmoticonFromAlbum?: string
+  pickAlbumImage?: string
+  pickAlbumVideo?: string
   pasteEmoticon?: string
   pasteEmoticonHint?: string
   pasteAlbumHint?: string
@@ -318,6 +320,8 @@ export default function MarkedMessagesDrawer({
             sendLabel={labels.sendEmoticon ?? '发送'}
             addLabel={labels.addEmoticon ?? '新增'}
             pickFromAlbumLabel={labels.pickEmoticonFromAlbum ?? '从相册选择'}
+            pickAlbumImageLabel={labels.pickAlbumImage ?? '图片'}
+            pickAlbumVideoLabel={labels.pickAlbumVideo ?? '视频'}
             pasteLabel={labels.pasteEmoticon ?? '粘贴'}
             pasteHintLabel={
               isEmoticons

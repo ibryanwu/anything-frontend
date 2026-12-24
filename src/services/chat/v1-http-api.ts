@@ -391,6 +391,20 @@ return Array.isArray(data) ? data : data.items
     return chatV1Post(`/conversations/${conversationId}/message-videos/complete`, { objectKey })
   },
 
+  async requestLibraryVideoUploadUrl(conversationId, input) {
+    return chatV1Post(
+      `/conversations/${conversationId}/library-videos/upload-url`,
+      {
+        contentType: input.contentType,
+        contentLength: input.contentLength
+      }
+    )
+  },
+
+  async completeLibraryVideoUpload(conversationId, objectKey) {
+    return chatV1Post(`/conversations/${conversationId}/library-videos/complete`, { objectKey })
+  },
+
   async uploadLibraryImages(conversationId, files, imageKind) {
     const form = new FormData()
     for (const file of files) {
